@@ -3,7 +3,7 @@
   "name": "Plug AI",
   "version": "0.1.0",
   "description": "Model-agnostic, free-first browser agent. Type a command, watch it act on any page.",
-  "permissions": ["storage", "activeTab"],
+  "permissions": ["storage", "activeTab", "scripting"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "src/background.ts",

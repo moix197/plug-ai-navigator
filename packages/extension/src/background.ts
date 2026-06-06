@@ -23,21 +23,39 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onDisconnect.addListener(() => session.dispose());
 });
 
-/** Tell a tab's content script to toggle the widget. */
-function toggleWidgetOnTab(tabId: number): void {
-  void chrome.tabs.sendMessage(tabId, { type: "TOGGLE_WIDGET" });
+/**
+ * Tell a tab's content script to toggle the widget. On tabs that were open
+ * before the extension loaded the content script isn't present, so the message
+ * fails; in that case inject the declared content script(s) on demand and retry
+ * once. Restricted pages (chrome://, web store, new-tab) can't be injected and
+ * fail quietly.
+ */
+async function toggleWidgetOnTab(tabId: number): Promise<void> {
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: "TOGGLE_WIDGET" });
+  } catch {
+    try {
+      const scripts = chrome.runtime.getManifest().content_scripts?.[0]?.js ?? [];
+      if (scripts.length) {
+        await chrome.scripting.executeScript({ target: { tabId }, files: scripts });
+        await chrome.tabs.sendMessage(tabId, { type: "TOGGLE_WIDGET" });
+      }
+    } catch {
+      console.warn(`Plug AI: cannot toggle widget on tab ${tabId} (restricted page?)`);
+    }
+  }
 }
 
 /** Relay the rebindable shortcut to the active tab's content script. */
 chrome.commands.onCommand.addListener(async (command) => {
   if (command !== "toggle-widget") return;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id !== undefined) toggleWidgetOnTab(tab.id);
+  if (tab?.id !== undefined) void toggleWidgetOnTab(tab.id);
 });
 
 /** Toolbar-icon click toggles the widget on the clicked tab. */
 chrome.action.onClicked.addListener((tab) => {
-  if (tab.id !== undefined) toggleWidgetOnTab(tab.id);
+  if (tab.id !== undefined) void toggleWidgetOnTab(tab.id);
 });
 
 /**
