@@ -93,14 +93,14 @@ Create a git worktree for this plan's branch. Always confirm worktree creation w
 
 **Steps:**
 
-- [ ] Create `pnpm-workspace.yaml` and root `package.json` with workspace config and root-level scripts
-- [ ] Create `.gitignore`
-- [ ] Create `packages/shared/` with `tsconfig.base.json`, `tsup.base.ts`, `package.json`, and barrel
-- [ ] Create `packages/core/`, `packages/dom-tools/`, `packages/ui/` each with `package.json`, `tsconfig.json`, `tsup.config.ts`, empty `src/index.ts`
-- [ ] Create `packages/extension/` with `package.json`, `tsconfig.json`, `vite.config.ts`, `manifest.json`, and stub `background.ts` / `content.ts`
-- [ ] Run `pnpm install` from root; verify lockfile generated
-- [ ] Run `pnpm -r build`; verify all packages compile with zero errors
-- [ ] Add documentation step: update root `README.md` with package map and `pnpm` commands
+- [x] Create `pnpm-workspace.yaml` and root `package.json` with workspace config and root-level scripts
+- [x] Create `.gitignore`
+- [x] Create `packages/shared/` with `tsconfig.base.json`, `tsup.base.ts`, `package.json`, and barrel
+- [x] Create `packages/core/`, `packages/dom-tools/`, `packages/ui/` each with `package.json`, `tsconfig.json`, `tsup.config.ts`, empty `src/index.ts`
+- [x] Create `packages/extension/` with `package.json`, `tsconfig.json`, `vite.config.ts`, `manifest.json`, and stub `background.ts` / `content.ts`
+- [x] Run `pnpm install` from root; verify lockfile generated
+- [x] Run `pnpm -r build`; verify all packages compile with zero errors
+- [x] Add documentation step: update root `README.md` with package map and `pnpm` commands
 
 **Tests:**
 
@@ -108,22 +108,22 @@ No automated tests — justified because: pure scaffolding with no behavior. Bui
 
 **Verification:**
 
-- [ ] `pnpm install` exits 0 with lockfile created
-- [ ] `pnpm -r build` exits 0; `packages/*/dist/` directories are generated
-- [ ] `packages/extension/dist/` contains a `manifest.json` (Vite/crxjs output)
-- [ ] No circular dependency warnings in the build output
+- [x] `pnpm install` exits 0 with lockfile created
+- [x] `pnpm -r build` exits 0; `packages/*/dist/` directories are generated
+- [x] `packages/extension/dist/` contains a `manifest.json` (Vite/crxjs output)
+- [x] No circular dependency warnings in the build output
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted — see above)
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted — see above)
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator has verified and approved this phase
-- [ ] Changes committed: `chore(scaffold): init pnpm workspace, shared tsconfig/tsup presets, empty package skeletons`
+- [x] Changes committed: `chore(scaffold): init pnpm workspace, shared tsconfig/tsup presets, empty package skeletons`
 - [ ] Phase marked complete
 
 ---
