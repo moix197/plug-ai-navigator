@@ -1,2 +1,63 @@
-// Content script — wired up in Phase 2 (widget mount, port bridge, executors).
-console.log("content ready");
+/**
+ * Content script — thin bridge between the widget and the background worker.
+ *
+ * It mounts the widget, relays goals to the worker over a keepalive port,
+ * renders the AG-UI event stream, and executes tool calls against the DOM. The
+ * API key is never requested or received here.
+ */
+import { mountWidget, type WidgetHandle } from "@plug-ai/ui";
+import { serializeA11yTree, clickElement, typeInElement } from "@plug-ai/dom-tools";
+import type {
+  RunRequest,
+  RunResponse,
+  ToolCall,
+  ToolResult,
+} from "@plug-ai/shared";
+
+let widget: WidgetHandle | undefined;
+
+document.addEventListener("keydown", (e) => {
+  if (e.altKey && e.shiftKey && e.code === "KeyP") {
+    e.preventDefault();
+    toggleWidget();
+  }
+});
+
+function toggleWidget(): void {
+  if (widget) {
+    widget.unmount();
+    widget = undefined;
+    return;
+  }
+  const port = chrome.runtime.connect({ name: "plug-ai" });
+  widget = mountWidget({
+    onSubmit: (goal) => sendRequest(port, { type: "RUN_REQUEST", goal }),
+    onOpenOptions: () => chrome.runtime.openOptionsPage(),
+  });
+  port.onMessage.addListener((msg: RunResponse) => handleResponse(port, msg));
+}
+
+function handleResponse(port: chrome.runtime.Port, msg: RunResponse): void {
+  if (msg.type === "NO_KEY") {
+    widget?.setMissingKey(true);
+    return;
+  }
+  widget?.pushEvent(msg.event);
+  if (msg.event.type === "TOOL_CALL_PENDING") {
+    const result = runToolCall(msg.event.call);
+    sendRequest(port, { type: "TOOL_RESULT", id: msg.event.call.id, result });
+  }
+}
+
+/** Execute a tool call against the live DOM. Always auto-executes this phase. */
+function runToolCall(call: ToolCall): ToolResult {
+  const nodes = serializeA11yTree();
+  if (call.name === "click") {
+    return clickElement(call.args.index as number, nodes);
+  }
+  return typeInElement(call.args.index as number, call.args.text as string, nodes);
+}
+
+function sendRequest(port: chrome.runtime.Port, msg: RunRequest): void {
+  port.postMessage(msg);
+}

@@ -1,2 +1,82 @@
-// MV3 background service worker — wired up in Phase 2 (port listener, Engine run).
-console.log("background ready");
+/**
+ * MV3 background service worker — the ONLY place the API key is read.
+ *
+ * The key lives in `chrome.storage.local` and is read here, in the worker, then
+ * handed straight to the Engine. It is never put on a port message or otherwise
+ * exposed to the content script or page scope.
+ */
+import { Engine, createDefaultRegistry } from "@plug-ai/core";
+import type {
+  AgUiEvent,
+  RunRequest,
+  RunResponse,
+  ToolCall,
+  ToolResult,
+} from "@plug-ai/shared";
+
+const API_KEY_STORAGE_KEY = "openrouter_api_key";
+
+chrome.runtime.onConnect.addListener((port) => {
+  const session = new RunSession(port);
+  port.onMessage.addListener((msg: RunRequest) => session.handle(msg));
+});
+
+/**
+ * Owns one content-script connection: drives an Engine run and resolves the
+ * tool-result round trips the Engine awaits.
+ */
+class RunSession {
+  private readonly pendingTools = new Map<string, (r: ToolResult) => void>();
+
+  constructor(private readonly port: chrome.runtime.Port) {}
+
+  handle(msg: RunRequest): void {
+    if (msg.type === "RUN_REQUEST") void this.start(msg.goal);
+    else if (msg.type === "TOOL_RESULT") this.resolveTool(msg.id, msg.result);
+  }
+
+  private async start(goal: string): Promise<void> {
+    const apiKey = await readApiKey();
+    if (!apiKey) {
+      this.send({ type: "NO_KEY" });
+      return;
+    }
+    await new Engine().run(
+      {
+        goal,
+        nodes: [],
+        registry: createDefaultRegistry(),
+        execute: (call) => this.executeViaContent(call),
+        apiKey,
+      },
+      (event) => this.emit(event),
+    );
+  }
+
+  /** Forward the engine's tool call to the content script and await its result. */
+  private executeViaContent(call: ToolCall): Promise<ToolResult> {
+    return new Promise((resolve) => {
+      this.pendingTools.set(call.id, resolve);
+    });
+  }
+
+  private resolveTool(id: string, result: ToolResult): void {
+    this.pendingTools.get(id)?.(result);
+    this.pendingTools.delete(id);
+  }
+
+  private emit(event: AgUiEvent): void {
+    this.send({ type: "EVENT", event });
+  }
+
+  private send(message: RunResponse): void {
+    this.port.postMessage(message);
+  }
+}
+
+/** Read the stored OpenRouter key. Worker-only; never leaves this scope. */
+async function readApiKey(): Promise<string | undefined> {
+  const stored = await chrome.storage.local.get(API_KEY_STORAGE_KEY);
+  const key = stored[API_KEY_STORAGE_KEY];
+  return typeof key === "string" && key.length > 0 ? key : undefined;
+}

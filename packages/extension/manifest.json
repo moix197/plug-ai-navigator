@@ -15,5 +15,14 @@
       "js": ["src/content.ts"],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "options_page": "options.html",
+  "commands": {
+    "toggle-widget": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Toggle the Plug AI widget"
+    }
+  }
 }

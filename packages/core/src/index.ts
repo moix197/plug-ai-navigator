@@ -1,2 +1,22 @@
-// @plug-ai/core barrel — populated in Phase 2 (Engine, providers, toolRegistry, agui).
-export {};
+export { Engine } from "./engine.js";
+export type {
+  RunConfig,
+  ToolExecutor,
+  EventSink,
+} from "./engine.js";
+
+export {
+  ToolRegistry,
+  clickTool,
+  createDefaultRegistry,
+} from "./toolRegistry.js";
+export type { Tool, ToolSource } from "./toolRegistry.js";
+
+export {
+  createOpenRouterProvider,
+  getModel,
+  DEFAULT_MODEL_ID,
+} from "./providers.js";
+export type { ProviderId } from "./providers.js";
+
+export { agui } from "./agui.js";

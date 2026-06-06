@@ -9,3 +9,13 @@
 export const tsconfigBaseSpecifier = "@plug-ai/shared/tsconfig.base.json";
 
 export { tsupBase, defineTsup } from "../tsup.base.js";
+
+export type {
+  AccessibilityNode,
+  ToolName,
+  ToolCall,
+  ToolResult,
+  AgUiEvent,
+  RunRequest,
+  RunResponse,
+} from "./types.js";

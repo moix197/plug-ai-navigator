@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Plug AI — Options</title>
+    <style>
+      body {
+        font: 14px/1.5 system-ui, sans-serif;
+        max-width: 480px;
+        margin: 40px auto;
+        padding: 0 16px;
+      }
+      label {
+        display: block;
+        margin-bottom: 6px;
+        font-weight: 600;
+      }
+      input {
+        width: 100%;
+        padding: 8px;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 12px;
+        padding: 8px 16px;
+      }
+      #status {
+        margin-left: 8px;
+        color: green;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Plug AI</h1>
+    <form id="key-form">
+      <label for="api-key">OpenRouter API key</label>
+      <input id="api-key" type="password" placeholder="sk-or-..." autocomplete="off" />
+      <button type="submit">Save</button>
+      <span id="status"></span>
+    </form>
+    <script type="module" src="./src/options.ts"></script>
+  </body>
+</html>

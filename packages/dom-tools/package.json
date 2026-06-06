@@ -16,14 +16,16 @@
   "files": ["dist"],
   "scripts": {
     "build": "tsup",
-    "test": "echo \"no tests\" && exit 0",
+    "test": "vitest run",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
     "@plug-ai/shared": "workspace:*"
   },
   "devDependencies": {
+    "jsdom": "^25.0.1",
     "tsup": "^8.5.1",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.4"
   }
 }

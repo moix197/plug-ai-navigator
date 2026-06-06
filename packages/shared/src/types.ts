@@ -1,0 +1,61 @@
+/**
+ * Cross-package contracts for Plug AI.
+ *
+ * These types are the public surface shared by every package: the a11y node
+ * shape produced by `dom-tools`, the AG-UI event stream emitted by the `core`
+ * Engine, and the port message shapes exchanged between the extension's content
+ * script and background service worker.
+ */
+
+/**
+ * A single interactive node in the serialized accessibility tree.
+ *
+ * `index` is the stable handle the model uses to refer to an element; the
+ * executor resolves it back to a DOM element via `selector`.
+ */
+export interface AccessibilityNode {
+  index: number;
+  role: string;
+  name: string;
+  selector: string;
+}
+
+/** Names of the tools the model may call this phase. */
+export type ToolName = "click" | "type";
+
+/** A tool call requested by the model. */
+export interface ToolCall {
+  /** Stable id assigned by the model/provider for this call. */
+  id: string;
+  name: ToolName;
+  /** Validated arguments for the named tool. */
+  args: Record<string, unknown>;
+}
+
+/** Outcome of executing a tool against the live DOM. */
+export interface ToolResult {
+  ok: boolean;
+  error?: string;
+}
+
+/**
+ * AG-UI event stream. The Engine emits these via its `onEvent` callback; the
+ * background worker forwards them over the port and the widget renders them.
+ */
+export type AgUiEvent =
+  | { type: "RUN_STARTED"; goal: string }
+  | { type: "TEXT_MESSAGE"; text: string }
+  | { type: "TOOL_CALL_PENDING"; call: ToolCall }
+  | { type: "TOOL_CALL_RESULT"; id: string; result: ToolResult }
+  | { type: "RUN_FINISHED" }
+  | { type: "RUN_ERROR"; error: string };
+
+/** Discriminator for messages sent content-script → background over the port. */
+export type RunRequest =
+  | { type: "RUN_REQUEST"; goal: string }
+  | { type: "TOOL_RESULT"; id: string; result: ToolResult };
+
+/** Messages sent background → content-script over the port. */
+export type RunResponse =
+  | { type: "EVENT"; event: AgUiEvent }
+  | { type: "NO_KEY" };

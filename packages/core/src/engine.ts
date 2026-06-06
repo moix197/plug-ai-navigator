@@ -1,0 +1,142 @@
+import { streamText, stepCountIs, tool, type ToolSet } from "ai";
+import type { z } from "zod";
+import type {
+  AccessibilityNode,
+  AgUiEvent,
+  ToolCall,
+  ToolName,
+  ToolResult,
+} from "@plug-ai/shared";
+import { agui } from "./agui.js";
+import { getModel, DEFAULT_MODEL_ID, type ProviderId } from "./providers.js";
+import type { Tool, ToolRegistry } from "./toolRegistry.js";
+
+/** Async delegate that runs a tool call against the live DOM (content-side). */
+export type ToolExecutor = (call: ToolCall) => Promise<ToolResult>;
+
+/** Sink for AG-UI events produced during a run. */
+export type EventSink = (event: AgUiEvent) => void;
+
+/** Everything a single run needs. Transport-agnostic and unit-testable. */
+export interface RunConfig {
+  goal: string;
+  nodes: AccessibilityNode[];
+  registry: ToolRegistry;
+  execute: ToolExecutor;
+  apiKey: string;
+  providerId?: ProviderId;
+  modelId?: string;
+  /** Injected for tests; defaults to the real AI SDK `streamText`. */
+  streamTextFn?: typeof streamText;
+  maxSteps?: number;
+}
+
+/** Cap on tool-use turns; a safety net against runaway loops. */
+const DEFAULT_MAX_STEPS = 8;
+
+/**
+ * Drives one natural-language goal to completion via an AI SDK `streamText`
+ * tool-use loop, emitting AG-UI events for every step.
+ *
+ * The Engine owns no transport: it receives the API key + an `execute` delegate
+ * and pushes events to `onEvent`. The background worker wires those to a port;
+ * tests wire them to spies.
+ */
+export class Engine {
+  async run(config: RunConfig, onEvent: EventSink): Promise<void> {
+    onEvent(agui.runStarted(config.goal));
+    try {
+      const result = this.startStream(config, onEvent);
+      await this.drainStream(result.fullStream, onEvent);
+      onEvent(agui.runFinished());
+    } catch (error) {
+      onEvent(agui.runError(toMessage(error)));
+    }
+  }
+
+  private startStream(
+    config: RunConfig,
+    onEvent: EventSink,
+  ): ReturnType<typeof streamText> {
+    const run = config.streamTextFn ?? streamText;
+    return run({
+      model: getModel(
+        config.providerId ?? "openrouter",
+        config.modelId ?? DEFAULT_MODEL_ID,
+        config.apiKey,
+      ),
+      system: buildSystemPrompt(config.nodes),
+      prompt: config.goal,
+      tools: buildToolSet(config.registry, config.execute, onEvent),
+      stopWhen: stepCountIs(config.maxSteps ?? DEFAULT_MAX_STEPS),
+    });
+  }
+
+  /** Translate the AI SDK stream into AG-UI events. */
+  private async drainStream(
+    fullStream: ReturnType<typeof streamText>["fullStream"],
+    onEvent: EventSink,
+  ): Promise<void> {
+    for await (const part of fullStream) {
+      if (part.type === "text-delta" && part.text) {
+        onEvent(agui.textMessage(part.text));
+      } else if (part.type === "error") {
+        throw part.error;
+      }
+    }
+  }
+}
+
+/** Build the AI SDK `ToolSet` from the registry, wiring each to the delegate. */
+function buildToolSet(
+  registry: ToolRegistry,
+  execute: ToolExecutor,
+  onEvent: EventSink,
+): ToolSet {
+  const set: ToolSet = {};
+  for (const def of registry.list()) {
+    set[def.name] = toAiTool(def, execute, onEvent);
+  }
+  return set;
+}
+
+/** Adapt one registry `Tool` into an AI SDK tool that runs via the delegate. */
+function toAiTool(
+  def: Tool,
+  execute: ToolExecutor,
+  onEvent: EventSink,
+): ToolSet[string] {
+  return tool({
+    description: def.description,
+    inputSchema: def.schema as z.ZodType<Record<string, unknown>>,
+    execute: async (args, { toolCallId }): Promise<ToolResult> => {
+      const call: ToolCall = {
+        id: toolCallId,
+        name: def.name as ToolName,
+        args,
+      };
+      onEvent(agui.toolCallPending(call));
+      const result = await execute(call);
+      onEvent(agui.toolCallResult(call.id, result));
+      return result;
+    },
+  });
+}
+
+/** System prompt embedding the (untrusted) page outline as plain data. */
+function buildSystemPrompt(nodes: AccessibilityNode[]): string {
+  const outline = nodes
+    .map((n) => `[${n.index}] ${n.role} "${n.name}"`)
+    .join("\n");
+  return [
+    "You are a web automation agent. Use the provided tools to accomplish the user's goal on the current page.",
+    "The page's interactive elements are listed below; refer to an element by its index.",
+    "Page elements:",
+    outline,
+  ].join("\n");
+}
+
+/** Narrow an unknown thrown value to a message string. */
+function toMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

@@ -1,2 +1,4 @@
-// @plug-ai/ui barrel — populated in Phase 2 (Widget, mountWidget).
-export {};
+export { mountWidget } from "./mount.js";
+export type { WidgetHandle, MountOptions } from "./mount.js";
+export { Widget } from "./Widget.js";
+export type { WidgetProps } from "./Widget.js";
