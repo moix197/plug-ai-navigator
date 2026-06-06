@@ -129,8 +129,7 @@ function toAiTool(
         name: def.name as ToolName,
         args,
       };
-      onEvent(agui.toolCallPending(call));
-      const result = await executeWithStaleRetry(call, execute);
+      const result = await executeWithStaleRetry(call, execute, onEvent);
       onEvent(agui.toolCallResult(call.id, result));
       return result;
     },
@@ -138,20 +137,40 @@ function toAiTool(
 }
 
 /**
- * Run a tool call, re-attempting on a stale-index result. Each retry re-invokes
- * the delegate, which re-serializes the page before resolving the selector.
- * Past {@link MAX_STALE_RETRIES} a {@link StaleRetryError} aborts the run.
+ * Run a tool call, re-attempting on a stale-index result. Each attempt — the
+ * first and every retry — re-dispatches a full execution: it registers the
+ * result promise via {@link dispatchAttempt}'s `execute`, then emits
+ * `TOOL_CALL_PENDING` so the content side re-serializes the page and resolves
+ * against the current DOM. Past {@link MAX_STALE_RETRIES} a
+ * {@link StaleRetryError} aborts the run.
  */
 async function executeWithStaleRetry(
   call: ToolCall,
   execute: ToolExecutor,
+  onEvent: EventSink,
 ): Promise<ToolResult> {
-  let result = await execute(call);
+  let result = await dispatchAttempt(call, execute, onEvent);
   for (let attempt = 0; result.stale && attempt < MAX_STALE_RETRIES; attempt++) {
-    result = await execute(call);
+    result = await dispatchAttempt(call, execute, onEvent);
   }
   if (result.stale) throw new StaleRetryError(call.name);
   return result;
+}
+
+/**
+ * One execution attempt. The resolver must be registered before the pending
+ * event fires, so the content side's `TOOL_RESULT` can't race ahead of an
+ * unregistered resolver: we call `execute` (which registers the pending
+ * resolver) first, then emit `TOOL_CALL_PENDING`, then await the promise.
+ */
+function dispatchAttempt(
+  call: ToolCall,
+  execute: ToolExecutor,
+  onEvent: EventSink,
+): Promise<ToolResult> {
+  const pending = execute(call);
+  onEvent(agui.toolCallPending(call));
+  return pending;
 }
 
 /** System prompt embedding the (untrusted) page outline as plain data. */
