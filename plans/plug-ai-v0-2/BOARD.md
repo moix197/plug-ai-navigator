@@ -5,13 +5,13 @@
 
 ## Stats
 
-- Ready: 0 · In Progress: 0 · Blocked: 9 · Done: 0 · Failed: 1
+- Ready: 1 · In Progress: 0 · Blocked: 9 · Done: 0 · Failed: 0
 
 (C00 is the format-mandated worktree card; `/execute-prd` treats it as implicitly done and never lists it in Ready.)
 
 ## Ready
 
-_(none)_
+- [C01](cards/C01.md) — Fallback selector chain + shared type update
 
 ## In Progress
 
@@ -35,4 +35,4 @@ _(none)_
 
 ## Failed
 
-- [C01](cards/C01.md) — Fallback selector chain + shared type update (notes: see card body)
+_(none)_
