@@ -1,0 +1,23 @@
+{
+  "name": "@plug-ai/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "echo \"no tests\" && exit 0",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@plug-ai/core": "workspace:*",
+    "@plug-ai/dom-tools": "workspace:*",
+    "@plug-ai/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@crxjs/vite-plugin": "^2.4.0",
+    "@types/chrome": "^0.1.43",
+    "typescript": "^5.9.0",
+    "vite": "^8.0.16"
+  }
+}

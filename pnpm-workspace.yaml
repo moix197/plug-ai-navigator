@@ -1,0 +1,8 @@
+packages:
+  - "packages/*"
+
+minimumReleaseAgeExclude:
+  - "@types/chrome@0.1.43"
+
+allowBuilds:
+  esbuild: true
