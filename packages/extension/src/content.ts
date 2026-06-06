@@ -15,6 +15,7 @@ import type {
 } from "@plug-ai/shared";
 
 let widget: WidgetHandle | undefined;
+let port: chrome.runtime.Port | undefined;
 
 /** Background relays the rebindable command (chrome://extensions/shortcuts). */
 chrome.runtime.onMessage.addListener((msg: { type?: string }) => {
@@ -25,15 +26,20 @@ function toggleWidget(): void {
   if (widget) {
     widget.unmount();
     widget = undefined;
+    port?.disconnect();
+    port = undefined;
     return;
   }
-  const port = chrome.runtime.connect({ name: "plug-ai" });
+  port = chrome.runtime.connect({ name: "plug-ai" });
+  const runPort = port;
   widget = mountWidget({
-    onSubmit: (goal) => sendRequest(port, { type: "RUN_REQUEST", goal }),
+    onSubmit: (goal) => sendRequest(runPort, { type: "RUN_REQUEST", goal }),
     onOpenOptions: () => chrome.runtime.openOptionsPage(),
   });
-  port.onMessage.addListener((msg: RunResponse) => handleResponse(port, msg));
-  port.onDisconnect.addListener(() => {
+  runPort.onMessage.addListener((msg: RunResponse) =>
+    handleResponse(runPort, msg),
+  );
+  runPort.onDisconnect.addListener(() => {
     widget?.pushEvent({ type: "RUN_ERROR", error: "Connection lost" });
   });
 }

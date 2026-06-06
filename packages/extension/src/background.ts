@@ -19,6 +19,7 @@ const API_KEY_STORAGE_KEY = "openrouter_api_key";
 chrome.runtime.onConnect.addListener((port) => {
   const session = new RunSession(port);
   port.onMessage.addListener((msg: RunRequest) => session.handle(msg));
+  port.onDisconnect.addListener(() => session.dispose());
 });
 
 /** Relay the rebindable shortcut to the active tab's content script. */
@@ -72,6 +73,11 @@ class RunSession {
   private resolveTool(id: string, result: ToolResult): void {
     this.pendingTools.get(id)?.(result);
     this.pendingTools.delete(id);
+  }
+
+  /** Content script disconnected — drop any pending tool round-trips. */
+  dispose(): void {
+    this.pendingTools.clear();
   }
 
   private emit(event: AgUiEvent): void {
