@@ -3,5 +3,5 @@
   "compilerOptions": {
     "outDir": "dist"
   },
-  "include": ["src", "tsup.base.ts"]
+  "include": ["src", "tsup.base.ts", "tsup.config.ts"]
 }
