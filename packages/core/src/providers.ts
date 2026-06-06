@@ -7,8 +7,8 @@ import type { LanguageModel } from "ai";
 /** Provider ids supported in v0.1. OpenRouter only — the free default. */
 export type ProviderId = "openrouter";
 
-/** Default model used when the caller does not specify one. */
-export const DEFAULT_MODEL_ID = "openai/gpt-4o-mini";
+/** Default model: a free, tool-capable OpenRouter model. */
+export const DEFAULT_MODEL_ID = "openai/gpt-oss-120b:free";
 
 /**
  * Build an OpenRouter provider bound to a user API key.

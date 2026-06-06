@@ -16,6 +16,7 @@ import type {
 } from "@plug-ai/shared";
 
 const API_KEY_STORAGE_KEY = "openrouter_api_key";
+const MODEL_STORAGE_KEY = "openrouter_model";
 
 chrome.runtime.onConnect.addListener((port) => {
   const session = new RunSession(port);
@@ -81,6 +82,7 @@ class RunSession {
       this.send({ type: "NO_KEY" });
       return;
     }
+    const modelId = await readModelId();
     await this.engine.run(
       {
         goal,
@@ -89,6 +91,7 @@ class RunSession {
         registry: createDefaultRegistry(),
         execute: (call) => this.executeViaContent(call),
         apiKey,
+        modelId,
       },
       (event) => this.emit(event),
     );
@@ -129,4 +132,14 @@ async function readApiKey(): Promise<string | undefined> {
   const stored = await chrome.storage.local.get(API_KEY_STORAGE_KEY);
   const key = stored[API_KEY_STORAGE_KEY];
   return typeof key === "string" && key.length > 0 ? key : undefined;
+}
+
+/**
+ * Read the user's chosen OpenRouter model. Worker-only. Returns undefined when
+ * unset so the Engine falls back to its free default (`DEFAULT_MODEL_ID`).
+ */
+async function readModelId(): Promise<string | undefined> {
+  const stored = await chrome.storage.local.get(MODEL_STORAGE_KEY);
+  const model = stored[MODEL_STORAGE_KEY];
+  return typeof model === "string" && model.length > 0 ? model : undefined;
 }
