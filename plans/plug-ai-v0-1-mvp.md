@@ -122,9 +122,9 @@ No automated tests — justified because: pure scaffolding with no behavior. Bui
 - [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
 - [x] Tests for this phase written and passing (or no-tests justification accepted — see above)
 - [x] Documentation updated (see Documentation section)
-- [ ] Orchestrator has verified and approved this phase
+- [x] Orchestrator has verified and approved this phase
 - [x] Changes committed: `chore(scaffold): init pnpm workspace, shared tsconfig/tsup presets, empty package skeletons`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
