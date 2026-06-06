@@ -21,6 +21,15 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener((msg: RunRequest) => session.handle(msg));
 });
 
+/** Relay the rebindable shortcut to the active tab's content script. */
+chrome.commands.onCommand.addListener(async (command) => {
+  if (command !== "toggle-widget") return;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id !== undefined) {
+    void chrome.tabs.sendMessage(tab.id, { type: "TOGGLE_WIDGET" });
+  }
+});
+
 /**
  * Owns one content-script connection: drives an Engine run and resolves the
  * tool-result round trips the Engine awaits.

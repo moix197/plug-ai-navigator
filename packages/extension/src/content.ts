@@ -6,7 +6,7 @@
  * API key is never requested or received here.
  */
 import { mountWidget, type WidgetHandle } from "@plug-ai/ui";
-import { serializeA11yTree, clickElement, typeInElement } from "@plug-ai/dom-tools";
+import { serializeA11yTree, clickElement } from "@plug-ai/dom-tools";
 import type {
   RunRequest,
   RunResponse,
@@ -16,11 +16,9 @@ import type {
 
 let widget: WidgetHandle | undefined;
 
-document.addEventListener("keydown", (e) => {
-  if (e.altKey && e.shiftKey && e.code === "KeyP") {
-    e.preventDefault();
-    toggleWidget();
-  }
+/** Background relays the rebindable command (chrome://extensions/shortcuts). */
+chrome.runtime.onMessage.addListener((msg: { type?: string }) => {
+  if (msg.type === "TOGGLE_WIDGET") toggleWidget();
 });
 
 function toggleWidget(): void {
@@ -35,6 +33,9 @@ function toggleWidget(): void {
     onOpenOptions: () => chrome.runtime.openOptionsPage(),
   });
   port.onMessage.addListener((msg: RunResponse) => handleResponse(port, msg));
+  port.onDisconnect.addListener(() => {
+    widget?.pushEvent({ type: "RUN_ERROR", error: "Connection lost" });
+  });
 }
 
 function handleResponse(port: chrome.runtime.Port, msg: RunResponse): void {
@@ -52,10 +53,7 @@ function handleResponse(port: chrome.runtime.Port, msg: RunResponse): void {
 /** Execute a tool call against the live DOM. Always auto-executes this phase. */
 function runToolCall(call: ToolCall): ToolResult {
   const nodes = serializeA11yTree();
-  if (call.name === "click") {
-    return clickElement(call.args.index as number, nodes);
-  }
-  return typeInElement(call.args.index as number, call.args.text as string, nodes);
+  return clickElement(call.args.index as number, nodes);
 }
 
 function sendRequest(port: chrome.runtime.Port, msg: RunRequest): void {
