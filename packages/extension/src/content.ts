@@ -16,6 +16,7 @@ import {
 } from "@plug-ai/dom-tools";
 import type {
   AccessibilityNode,
+  RunMode,
   RunRequest,
   RunResponse,
   ToolCall,
@@ -25,6 +26,8 @@ import type {
 
 let widget: WidgetHandle | undefined;
 let port: chrome.runtime.Port | undefined;
+/** Remembered for the page session so re-opening the widget keeps the mode. */
+let lastMode: RunMode = "manual";
 
 /** Background relays the rebindable command (chrome://extensions/shortcuts). */
 chrome.runtime.onMessage.addListener((msg: { type?: string }) => {
@@ -42,8 +45,15 @@ function toggleWidget(): void {
   port = chrome.runtime.connect({ name: "plug-ai" });
   const runPort = port;
   widget = mountWidget({
-    onSubmit: (goal) => sendRequest(runPort, { type: "RUN_REQUEST", goal }),
+    mode: lastMode,
+    onSubmit: (goal, mode) =>
+      sendRequest(runPort, { type: "RUN_REQUEST", goal, mode }),
     onOpenOptions: () => chrome.runtime.openOptionsPage(),
+    onApprove: (id) => sendRequest(runPort, { type: "APPROVE_TOOL_CALL", id }),
+    onReject: (id) => sendRequest(runPort, { type: "REJECT_TOOL_CALL", id }),
+    onModeChange: (mode) => {
+      lastMode = mode;
+    },
   });
   runPort.onMessage.addListener((msg: RunResponse) =>
     handleResponse(runPort, msg),
@@ -59,7 +69,9 @@ function handleResponse(port: chrome.runtime.Port, msg: RunResponse): void {
     return;
   }
   widget?.pushEvent(msg.event);
-  if (msg.event.type === "TOOL_CALL_PENDING") {
+  // The Engine signals "execute now" via TOOL_CALL_CONFIRMED (after any gate);
+  // TOOL_CALL_PENDING only shows the approval card and never touches the DOM.
+  if (msg.event.type === "TOOL_CALL_CONFIRMED") {
     const result = runToolCall(msg.event.call);
     sendRequest(port, { type: "TOOL_RESULT", id: msg.event.call.id, result });
   }

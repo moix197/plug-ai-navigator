@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import type { streamText } from "ai";
 import { Engine } from "../engine.js";
-import { createDefaultRegistry } from "../toolRegistry.js";
+import { ToolRegistry, createDefaultRegistry, clickTool } from "../toolRegistry.js";
+import type { Tool } from "../toolRegistry.js";
 import type { AgUiEvent, AccessibilityNode, ToolResult } from "@plug-ai/shared";
 
 const NODES: AccessibilityNode[] = [
@@ -55,14 +56,9 @@ async function runWithDeadlockGuard(
  * Fake content harness mirroring the extension's real round trip: `execute`
  * registers a pending resolver keyed by `call.id` (like the background's
  * `pendingTools`) and returns an unresolved promise. It resolves ONLY when a
- * `TOOL_CALL_PENDING` event arrives — that is the signal that drives the
- * content script to run + re-serialize. Each pending event dequeues the next
- * queued result, so a retry resolves only if its own pending event is emitted.
- *
- * A finite `steps` budget guards the broken (deadlocking) wiring: if the engine
- * retries without re-emitting the pending event, the queued result is never
- * delivered and the run promise never settles. Tests await it against a step
- * limit so a deadlock surfaces as an unresolved promise rather than a hang.
+ * `TOOL_CALL_CONFIRMED` event arrives — that is the "execute now" signal the
+ * content script acts on. Each confirmed event dequeues the next queued result,
+ * so a retry resolves only if its own confirmed event is emitted.
  */
 function contentHarness(results: ToolResult[]) {
   const pending = new Map<string, (r: ToolResult) => void>();
@@ -73,7 +69,7 @@ function contentHarness(results: ToolResult[]) {
         pending.set(call.id, resolve);
       }),
     onEvent: (event: AgUiEvent): void => {
-      if (event.type !== "TOOL_CALL_PENDING") return;
+      if (event.type !== "TOOL_CALL_CONFIRMED") return;
       const resolve = pending.get(event.call.id);
       const result = queue.shift();
       if (resolve && result) {
@@ -84,16 +80,23 @@ function contentHarness(results: ToolResult[]) {
   };
 }
 
+/** A registry whose single `click` tool is flagged destructive. */
+function destructiveClickRegistry(): ToolRegistry {
+  const registry = new ToolRegistry();
+  const tool: Tool = { ...clickTool, destructive: true };
+  registry.register(tool);
+  return registry;
+}
+
 describe("Engine.run", () => {
-  it("emits the AG-UI sequence for a single tool-call round trip", async () => {
+  it("emits the AG-UI sequence for a single auto tool-call round trip", async () => {
     const events: AgUiEvent[] = [];
-    const execute = vi.fn(
-      async (): Promise<ToolResult> => ({ ok: true }),
-    );
+    const execute = vi.fn(async (): Promise<ToolResult> => ({ ok: true }));
 
     await new Engine().run(
       {
         goal: "click the first button",
+        mode: "auto",
         nodes: NODES,
         registry: createDefaultRegistry(),
         execute,
@@ -103,18 +106,17 @@ describe("Engine.run", () => {
       collect(events),
     );
 
+    // Auto + non-destructive: no gate, so execution fires via CONFIRMED.
     expect(events.map((e) => e.type)).toEqual([
       "RUN_STARTED",
       "TEXT_MESSAGE",
-      "TOOL_CALL_PENDING",
+      "TOOL_CALL_CONFIRMED",
       "TOOL_CALL_RESULT",
       "RUN_FINISHED",
     ]);
     expect(execute).toHaveBeenCalledOnce();
-    const pending = events.find((e) => e.type === "TOOL_CALL_PENDING");
-    expect(pending).toMatchObject({
-      call: { name: "click", args: { index: 0 }, id: "call-1" },
-    });
+    const finished = events.find((e) => e.type === "RUN_FINISHED");
+    expect(finished).toMatchObject({ status: "completed" });
   });
 
   it("forwards the executor result back to the model", async () => {
@@ -127,6 +129,7 @@ describe("Engine.run", () => {
     await new Engine().run(
       {
         goal: "go",
+        mode: "auto",
         nodes: NODES,
         registry: createDefaultRegistry(),
         execute,
@@ -141,14 +144,174 @@ describe("Engine.run", () => {
     expect(result).toMatchObject({ id: "call-1", result: { ok: false } });
   });
 
+  it("Manual mode: emits TOOL_CALL_PENDING and blocks until approveToolCall resolves", async () => {
+    const events: AgUiEvent[] = [];
+    let executed = false;
+    const execute = vi.fn(async (): Promise<ToolResult> => {
+      executed = true;
+      return { ok: true };
+    });
+
+    const engine = new Engine();
+    const run = engine.run(
+      {
+        goal: "click",
+        mode: "manual",
+        nodes: NODES,
+        registry: createDefaultRegistry(),
+        execute,
+        apiKey: "k",
+        streamTextFn: fakeStreamText(),
+      },
+      collect(events),
+    );
+
+    // Let the stream reach the pending gate.
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const pending = events.find((e) => e.type === "TOOL_CALL_PENDING");
+    expect(pending).toMatchObject({ call: { id: "call-1" }, destructive: false });
+    // Execution is blocked while awaiting approval.
+    expect(executed).toBe(false);
+
+    engine.approveToolCall("call-1");
+    await runWithDeadlockGuard(run);
+
+    expect(executed).toBe(true);
+    expect(events.map((e) => e.type)).toEqual([
+      "RUN_STARTED",
+      "TEXT_MESSAGE",
+      "TOOL_CALL_PENDING",
+      "TOOL_CALL_CONFIRMED",
+      "TOOL_CALL_RESULT",
+      "RUN_FINISHED",
+    ]);
+  });
+
+  it("Manual mode: rejection aborts the run with RUN_FINISHED cancelled", async () => {
+    const events: AgUiEvent[] = [];
+    const execute = vi.fn(async (): Promise<ToolResult> => ({ ok: true }));
+
+    const engine = new Engine();
+    const run = engine.run(
+      {
+        goal: "click",
+        mode: "manual",
+        nodes: NODES,
+        registry: createDefaultRegistry(),
+        execute,
+        apiKey: "k",
+        streamTextFn: fakeStreamText(),
+      },
+      collect(events),
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+    engine.rejectToolCall("call-1");
+    await runWithDeadlockGuard(run);
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(events.map((e) => e.type)).toEqual([
+      "RUN_STARTED",
+      "TEXT_MESSAGE",
+      "TOOL_CALL_PENDING",
+      "TOOL_CALL_REJECTED",
+      "RUN_FINISHED",
+    ]);
+    const finished = events.find((e) => e.type === "RUN_FINISHED");
+    expect(finished).toMatchObject({ status: "cancelled" });
+  });
+
+  it("Auto mode + destructive tool: gate fires and blocks until approval", async () => {
+    const events: AgUiEvent[] = [];
+    let executed = false;
+    const execute = vi.fn(async (): Promise<ToolResult> => {
+      executed = true;
+      return { ok: true };
+    });
+
+    const engine = new Engine();
+    const run = engine.run(
+      {
+        goal: "delete it",
+        mode: "auto",
+        nodes: NODES,
+        registry: destructiveClickRegistry(),
+        execute,
+        apiKey: "k",
+        streamTextFn: fakeStreamText(),
+      },
+      collect(events),
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const pending = events.find((e) => e.type === "TOOL_CALL_PENDING");
+    expect(pending).toMatchObject({ destructive: true });
+    expect(executed).toBe(false);
+
+    engine.approveToolCall("call-1");
+    await runWithDeadlockGuard(run);
+    expect(executed).toBe(true);
+  });
+
+  it("Auto mode + destructive tool: rejection aborts cleanly", async () => {
+    const events: AgUiEvent[] = [];
+    const execute = vi.fn(async (): Promise<ToolResult> => ({ ok: true }));
+
+    const engine = new Engine();
+    const run = engine.run(
+      {
+        goal: "delete it",
+        mode: "auto",
+        nodes: NODES,
+        registry: destructiveClickRegistry(),
+        execute,
+        apiKey: "k",
+        streamTextFn: fakeStreamText(),
+      },
+      collect(events),
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+    engine.rejectToolCall("call-1");
+    await runWithDeadlockGuard(run);
+
+    expect(execute).not.toHaveBeenCalled();
+    const finished = events.find((e) => e.type === "RUN_FINISHED");
+    expect(finished).toMatchObject({ status: "cancelled" });
+  });
+
+  it("Auto mode + non-destructive tool: no gate, executes immediately", async () => {
+    const events: AgUiEvent[] = [];
+    const execute = vi.fn(async (): Promise<ToolResult> => ({ ok: true }));
+
+    await new Engine().run(
+      {
+        goal: "click",
+        mode: "auto",
+        nodes: NODES,
+        registry: createDefaultRegistry(),
+        execute,
+        apiKey: "k",
+        streamTextFn: fakeStreamText(),
+      },
+      collect(events),
+    );
+
+    expect(events.some((e) => e.type === "TOOL_CALL_PENDING")).toBe(false);
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
   it("re-dispatches a stale call through the content round trip, then succeeds", async () => {
     const events: AgUiEvent[] = [];
-    // The harness resolves a result only when its OWN pending event is emitted,
-    // so the retry succeeds iff the engine re-emits TOOL_CALL_PENDING for it.
-    const harness = contentHarness([
-      { ok: false, stale: true },
-      { ok: true },
-    ]);
+    // The harness resolves a result only when its OWN confirmed event is
+    // emitted, so the retry succeeds iff the engine re-emits TOOL_CALL_CONFIRMED.
+    const harness = contentHarness([{ ok: false, stale: true }, { ok: true }]);
     const onEvent = (e: AgUiEvent) => {
       events.push(e);
       harness.onEvent(e);
@@ -158,6 +321,7 @@ describe("Engine.run", () => {
       new Engine().run(
         {
           goal: "click the first button",
+          mode: "auto",
           nodes: NODES,
           registry: createDefaultRegistry(),
           execute: harness.execute,
@@ -168,8 +332,8 @@ describe("Engine.run", () => {
       ),
     );
 
-    // One pending event per attempt (initial stale + one retry).
-    expect(events.filter((e) => e.type === "TOOL_CALL_PENDING")).toHaveLength(2);
+    // One confirmed event per attempt (initial stale + one retry).
+    expect(events.filter((e) => e.type === "TOOL_CALL_CONFIRMED")).toHaveLength(2);
     expect(events.map((e) => e.type)).toContain("RUN_FINISHED");
     const result = events.find((e) => e.type === "TOOL_CALL_RESULT");
     expect(result).toMatchObject({ result: { ok: true } });
@@ -191,6 +355,7 @@ describe("Engine.run", () => {
       new Engine().run(
         {
           goal: "click the first button",
+          mode: "auto",
           nodes: NODES,
           registry: createDefaultRegistry(),
           execute: harness.execute,
@@ -201,14 +366,14 @@ describe("Engine.run", () => {
       ),
     );
 
-    // initial attempt + 2 retries = 3 pending round trips, then abort.
-    expect(events.filter((e) => e.type === "TOOL_CALL_PENDING")).toHaveLength(3);
+    // initial attempt + 2 retries = 3 confirmed round trips, then abort.
+    expect(events.filter((e) => e.type === "TOOL_CALL_CONFIRMED")).toHaveLength(3);
     expect(events.map((e) => e.type)).toEqual([
       "RUN_STARTED",
       "TEXT_MESSAGE",
-      "TOOL_CALL_PENDING",
-      "TOOL_CALL_PENDING",
-      "TOOL_CALL_PENDING",
+      "TOOL_CALL_CONFIRMED",
+      "TOOL_CALL_CONFIRMED",
+      "TOOL_CALL_CONFIRMED",
       "RUN_ERROR",
     ]);
     const err = events.find((e) => e.type === "RUN_ERROR");
@@ -226,6 +391,7 @@ describe("Engine.run", () => {
     await new Engine().run(
       {
         goal: "go",
+        mode: "auto",
         nodes: NODES,
         registry: createDefaultRegistry(),
         execute: async () => ({ ok: true }),

@@ -9,16 +9,26 @@ import type { AgUiEvent, ToolCall, ToolResult } from "@plug-ai/shared";
 export const agui = {
   runStarted: (goal: string): AgUiEvent => ({ type: "RUN_STARTED", goal }),
   textMessage: (text: string): AgUiEvent => ({ type: "TEXT_MESSAGE", text }),
-  toolCallPending: (call: ToolCall): AgUiEvent => ({
+  toolCallPending: (call: ToolCall, destructive: boolean): AgUiEvent => ({
     type: "TOOL_CALL_PENDING",
     call,
+    destructive,
+  }),
+  toolCallConfirmed: (call: ToolCall): AgUiEvent => ({
+    type: "TOOL_CALL_CONFIRMED",
+    call,
+  }),
+  toolCallRejected: (id: string): AgUiEvent => ({
+    type: "TOOL_CALL_REJECTED",
+    id,
   }),
   toolCallResult: (id: string, result: ToolResult): AgUiEvent => ({
     type: "TOOL_CALL_RESULT",
     id,
     result,
   }),
-  runFinished: (): AgUiEvent => ({ type: "RUN_FINISHED" }),
+  runFinished: (status?: "completed" | "cancelled"): AgUiEvent =>
+    status ? { type: "RUN_FINISHED", status } : { type: "RUN_FINISHED" },
   runError: (error: string): AgUiEvent => ({ type: "RUN_ERROR", error }),
 };
 

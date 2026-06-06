@@ -14,6 +14,7 @@ export type {
   AccessibilityNode,
   NodeState,
   ToolName,
+  RunMode,
   ToolCall,
   ToolResult,
   AgUiEvent,

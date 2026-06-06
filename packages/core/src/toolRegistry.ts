@@ -17,7 +17,15 @@ const SOURCE_PRIORITY: Record<ToolSource, number> = {
 
 /**
  * A callable tool the model may invoke. `schema` is the zod schema validating
- * the model-supplied arguments; `destructive` gates the confirm flow (Phase 4).
+ * the model-supplied arguments.
+ *
+ * `destructive` gates the confirm flow: when `true`, the call pauses for user
+ * confirmation even in Auto mode (Manual mode gates every call regardless).
+ * Built-in interaction tools (`click`, `type`, `select`, `navigate`, `read`)
+ * are non-destructive. To make a custom tool require confirmation in Auto mode
+ * — e.g. a "delete", "submit", or "confirm purchase" action — register it with
+ * `destructive: true`. Omitting the flag (or setting it `false`) treats the
+ * tool as safe to auto-execute.
  */
 export interface Tool {
   name: ToolName;
@@ -68,6 +76,7 @@ export const clickTool: Tool = {
   schema: z.object({
     index: z.number().int().describe("Index of the element to click."),
   }),
+  destructive: false,
   source: "builtin",
 };
 
@@ -80,6 +89,7 @@ export const typeTool: Tool = {
     index: z.number().int().describe("Index of the element to type into."),
     text: z.string().describe("Text to type."),
   }),
+  destructive: false,
   source: "builtin",
 };
 
@@ -91,6 +101,7 @@ export const selectTool: Tool = {
     index: z.number().int().describe("Index of the select element."),
     value: z.string().describe("The option value to select."),
   }),
+  destructive: false,
   source: "builtin",
 };
 
@@ -102,6 +113,7 @@ export const readTool: Tool = {
   schema: z.object({
     index: z.number().int().describe("Index of the element to read."),
   }),
+  destructive: false,
   source: "builtin",
 };
 
@@ -112,6 +124,7 @@ export const navigateTool: Tool = {
   schema: z.object({
     url: z.string().describe("Absolute or relative URL to navigate to."),
   }),
+  destructive: false,
   source: "builtin",
 };
 

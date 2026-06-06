@@ -1,6 +1,6 @@
 import { render, h } from "preact";
 import { signal, type Signal } from "@preact/signals";
-import type { AgUiEvent } from "@plug-ai/shared";
+import type { AgUiEvent, RunMode } from "@plug-ai/shared";
 import { Widget } from "./Widget.js";
 
 /** Imperative handle the content script uses to drive a mounted widget. */
@@ -15,9 +15,17 @@ export interface WidgetHandle {
 
 /** Callbacks the host wires to its port/storage logic. */
 export interface MountOptions {
-  onSubmit: (goal: string) => void;
+  onSubmit: (goal: string, mode: RunMode) => void;
   onOpenOptions: () => void;
+  /** User approved a gated tool call. */
+  onApprove: (id: string) => void;
+  /** User rejected a gated tool call. */
+  onReject: (id: string) => void;
+  /** User switched Manual/Auto mode; host persists it for the page session. */
+  onModeChange: (mode: RunMode) => void;
   missingKey?: boolean;
+  /** Initial mode, restored from the page session on re-open. */
+  mode?: RunMode;
 }
 
 /**
@@ -34,14 +42,25 @@ export function mountWidget(options: MountOptions): WidgetHandle {
 
   const events: Signal<AgUiEvent[]> = signal([]);
   const missingKey: Signal<boolean> = signal(options.missingKey ?? false);
+  const mode: Signal<RunMode> = signal(options.mode ?? "manual");
+
+  const setMode = (next: RunMode): void => {
+    mode.value = next;
+    options.onModeChange(next);
+    renderWidget();
+  };
 
   const renderWidget = (): void => {
     render(
       h(Widget, {
         missingKey: missingKey.value,
         events: events.value,
-        onSubmit: options.onSubmit,
+        mode: mode.value,
+        onSubmit: (goal) => options.onSubmit(goal, mode.value),
         onOpenOptions: options.onOpenOptions,
+        onApprove: options.onApprove,
+        onReject: options.onReject,
+        onModeChange: setMode,
       }),
       shadow,
     );

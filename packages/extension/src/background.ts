@@ -8,6 +8,7 @@
 import { Engine, createDefaultRegistry } from "@plug-ai/core";
 import type {
   AgUiEvent,
+  RunMode,
   RunRequest,
   RunResponse,
   ToolCall,
@@ -37,23 +38,27 @@ chrome.commands.onCommand.addListener(async (command) => {
  */
 class RunSession {
   private readonly pendingTools = new Map<string, (r: ToolResult) => void>();
+  private readonly engine = new Engine();
 
   constructor(private readonly port: chrome.runtime.Port) {}
 
   handle(msg: RunRequest): void {
-    if (msg.type === "RUN_REQUEST") void this.start(msg.goal);
+    if (msg.type === "RUN_REQUEST") void this.start(msg.goal, msg.mode);
     else if (msg.type === "TOOL_RESULT") this.resolveTool(msg.id, msg.result);
+    else if (msg.type === "APPROVE_TOOL_CALL") this.engine.approveToolCall(msg.id);
+    else if (msg.type === "REJECT_TOOL_CALL") this.engine.rejectToolCall(msg.id);
   }
 
-  private async start(goal: string): Promise<void> {
+  private async start(goal: string, mode: RunMode): Promise<void> {
     const apiKey = await readApiKey();
     if (!apiKey) {
       this.send({ type: "NO_KEY" });
       return;
     }
-    await new Engine().run(
+    await this.engine.run(
       {
         goal,
+        mode,
         nodes: [],
         registry: createDefaultRegistry(),
         execute: (call) => this.executeViaContent(call),

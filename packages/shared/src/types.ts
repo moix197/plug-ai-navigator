@@ -34,6 +34,14 @@ export interface NodeState {
 /** Names of the tools the model may call. */
 export type ToolName = "click" | "type" | "select" | "navigate" | "read";
 
+/**
+ * Autonomy level for a run.
+ *
+ * `manual` gates every tool call behind user approval; `auto` executes
+ * non-destructive calls immediately but still gates `destructive` ones.
+ */
+export type RunMode = "manual" | "auto";
+
 /** A tool call requested by the model. */
 export interface ToolCall {
   /** Stable id assigned by the model/provider for this call. */
@@ -63,15 +71,19 @@ export interface ToolResult {
 export type AgUiEvent =
   | { type: "RUN_STARTED"; goal: string }
   | { type: "TEXT_MESSAGE"; text: string }
-  | { type: "TOOL_CALL_PENDING"; call: ToolCall }
+  | { type: "TOOL_CALL_PENDING"; call: ToolCall; destructive: boolean }
+  | { type: "TOOL_CALL_CONFIRMED"; call: ToolCall }
+  | { type: "TOOL_CALL_REJECTED"; id: string }
   | { type: "TOOL_CALL_RESULT"; id: string; result: ToolResult }
-  | { type: "RUN_FINISHED" }
+  | { type: "RUN_FINISHED"; status?: "completed" | "cancelled" }
   | { type: "RUN_ERROR"; error: string };
 
 /** Discriminator for messages sent content-script → background over the port. */
 export type RunRequest =
-  | { type: "RUN_REQUEST"; goal: string }
-  | { type: "TOOL_RESULT"; id: string; result: ToolResult };
+  | { type: "RUN_REQUEST"; goal: string; mode: RunMode }
+  | { type: "TOOL_RESULT"; id: string; result: ToolResult }
+  | { type: "APPROVE_TOOL_CALL"; id: string }
+  | { type: "REJECT_TOOL_CALL"; id: string };
 
 /** Messages sent background → content-script over the port. */
 export type RunResponse =
