@@ -8,9 +8,9 @@ import {
 import type { AccessibilityNode } from "@plug-ai/shared";
 
 const NODES: AccessibilityNode[] = [
-  { index: 0, role: "button", name: "Go", selector: "#go" },
-  { index: 1, role: "textbox", name: "Name", selector: "#name" },
-  { index: 2, role: "combobox", name: "Country", selector: "#country" },
+  { index: 0, role: "button", name: "Go", selectors: ["#go"] },
+  { index: 1, role: "textbox", name: "Name", selectors: ["#name"] },
+  { index: 2, role: "combobox", name: "Country", selectors: ["#country"] },
 ];
 
 beforeEach(() => {
@@ -44,6 +44,38 @@ describe("clickElement", () => {
     const result = clickElement(0, NODES);
     expect(result).toMatchObject({ ok: false, stale: true });
     expect(result.error).toContain("#go");
+  });
+});
+
+describe("selector fallback chain", () => {
+  it("falls through to the next selector when the primary is broken", () => {
+    // Primary "#missing" no longer matches; secondary "#go" still does.
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Go", selectors: ["#missing", "#go"] },
+    ];
+    const handler = vi.fn();
+    document.querySelector("#go")!.addEventListener("click", handler);
+
+    const result = clickElement(0, nodes);
+    expect(result).toEqual({ ok: true });
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("returns stale only when every selector in the chain is broken", () => {
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Go", selectors: ["#missing", "#alsogone"] },
+    ];
+    const result = clickElement(0, nodes);
+    expect(result).toMatchObject({ ok: false, stale: true });
+  });
+
+  it("treats an empty selectors chain as stale without throwing", () => {
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Go", selectors: [] },
+    ];
+    expect(() => clickElement(0, nodes)).not.toThrow();
+    const result = clickElement(0, nodes);
+    expect(result).toMatchObject({ ok: false, stale: true });
   });
 });
 
@@ -97,7 +129,7 @@ describe("selectOption", () => {
 describe("read", () => {
   it("returns the accessible name, with value when present", () => {
     const withValue: AccessibilityNode[] = [
-      { index: 0, role: "textbox", name: "Name", selector: "#name", value: "Ada" },
+      { index: 0, role: "textbox", name: "Name", selectors: ["#name"], value: "Ada" },
     ];
     expect(read(0, withValue)).toEqual({ ok: true, value: "Name: Ada" });
   });

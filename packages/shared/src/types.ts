@@ -11,13 +11,20 @@
  * A single interactive node in the serialized accessibility tree.
  *
  * `index` is the stable handle the model uses to refer to an element; the
- * executor resolves it back to a DOM element via `selector`.
+ * executor resolves it back to a DOM element by trying each entry of
+ * `selectors` in order — an ordered fallback chain of CSS selectors for the
+ * same element. The first that still matches wins; only when all fail is the
+ * node treated as stale.
  */
 export interface AccessibilityNode {
   index: number;
   role: string;
   name: string;
-  selector: string;
+  /**
+   * Ordered fallback chain of CSS selectors for this element, best first.
+   * Resolution tries each in turn; the node is stale only if none match.
+   */
+  selectors: string[];
   /** Current value of a form control (input/textarea/select), when present. */
   value?: string;
   /** ARIA/native state flags relevant to interaction. Omitted when all false. */

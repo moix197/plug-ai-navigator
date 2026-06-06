@@ -98,7 +98,7 @@ function describeNode(
     index,
     role,
     name: resolveAccessibleName(el),
-    selector: buildSelector(el),
+    selectors: buildSelectorChain(el),
   };
   const value = readValue(el);
   if (value !== undefined) node.value = value;
@@ -244,6 +244,92 @@ function isChecked(el: Element): boolean | undefined {
   const ariaChecked = el.getAttribute("aria-checked");
   if (ariaChecked !== null) return ariaChecked === "true";
   return undefined;
+}
+
+/**
+ * Ordered fallback chain of CSS selectors for `el`, best first. The executor
+ * tries each in turn so a single broken selector no longer kills a run.
+ *
+ * Candidates, in priority order:
+ *  1. unique `#id`,
+ *  2. `[role="X"][aria-label="Y"]` attribute combo (only when it uniquely
+ *     resolves back to `el`),
+ *  3. a stable `data-*` fingerprint (e.g. `[data-testid="X"]`, unique match),
+ *  4. the structural `nth-of-type` path from {@link buildSelector}.
+ *
+ * Only candidates that currently match `el` are kept; duplicates are removed.
+ * Always returns at least the structural path, so the chain is never empty for
+ * an element in the document.
+ */
+export function buildSelectorChain(el: Element): string[] {
+  const candidates = [
+    idCandidate(el),
+    roleNameCandidate(el),
+    dataAttrCandidate(el),
+    buildSelector(el),
+  ];
+  const chain: string[] = [];
+  for (const candidate of candidates) {
+    if (candidate && !chain.includes(candidate) && matchesUniquely(candidate, el)) {
+      chain.push(candidate);
+    }
+  }
+  return chain;
+}
+
+/** Unique-`#id` candidate, or undefined when the id is absent or ambiguous. */
+function idCandidate(el: Element): string | undefined {
+  if (el.id && isUniqueId(el.id)) return `#${escapeId(el.id)}`;
+  return undefined;
+}
+
+/**
+ * `[role="X"][aria-label="Y"]` candidate built from the element's explicit
+ * `role` and its accessible name. Only meaningful when both are present; the
+ * caller verifies it still resolves to `el`.
+ */
+function roleNameCandidate(el: Element): string | undefined {
+  const role = el.getAttribute("role");
+  if (!role) return undefined;
+  const name = resolveAccessibleName(el);
+  if (!name) return undefined;
+  return `[role="${cssAttrValue(role)}"][aria-label="${cssAttrValue(name)}"]`;
+}
+
+/**
+ * `data-*` fingerprint candidate (e.g. `[data-testid="checkout"]`), preferring
+ * the well-known test hooks. These attributes are deliberately stable across
+ * markup changes, so they outlive the structural path.
+ */
+function dataAttrCandidate(el: Element): string | undefined {
+  for (const attr of STABLE_DATA_ATTRS) {
+    const value = el.getAttribute(attr);
+    if (value) return `[${attr}="${cssAttrValue(value)}"]`;
+  }
+  return undefined;
+}
+
+/** `data-*` attributes treated as stable identity hooks, most specific first. */
+const STABLE_DATA_ATTRS = ["data-testid", "data-test", "data-qa", "data-cy"];
+
+/** Whether `selector` resolves to exactly `el` and nothing else. */
+function matchesUniquely(selector: string, el: Element): boolean {
+  try {
+    const matches = document.querySelectorAll(selector);
+    return matches.length === 1 && matches[0] === el;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Escape a string for use inside a double-quoted CSS attribute value. Only the
+ * quote and backslash need escaping here — unlike an identifier (see
+ * {@link escapeId}), spaces and other chars are legal inside the quotes, so
+ * `CSS.escape` (an identifier escaper) would over-escape and break the match.
+ */
+function cssAttrValue(value: string): string {
+  return value.replace(/(["\\])/g, "\\$1");
 }
 
 /**

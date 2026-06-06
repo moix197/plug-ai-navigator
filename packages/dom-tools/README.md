@@ -50,7 +50,7 @@ interface AccessibilityNode {
   index: number;        // stable handle the model refers to
   role: string;         // explicit role attr, else implicit role, else tag name
   name: string;         // resolved accessible name
-  selector: string;     // stable CSS selector (unique id, else nth-of-type path)
+  selectors: string[];  // ordered fallback chain of CSS selectors, best first
   value?: string;       // current value of an input/textarea/select
   state?: {             // omitted when no flags apply
     disabled?: boolean; // native `disabled` or aria-disabled
@@ -60,16 +60,33 @@ interface AccessibilityNode {
 }
 ```
 
-`selector` prefers a unique `id` (`#id`); otherwise it builds an
-`nth-of-type` path anchored at the nearest id-bearing ancestor.
+### Fallback selector chain
 
-Helper exports `resolveAccessibleName`, `computeRole`, and `buildSelector` are
-available for testing and reuse.
+`selectors` is an **ordered fallback chain** of CSS selectors that all point at
+the same element, best first. `buildSelectorChain(el)` produces, in priority
+order and keeping only those that currently resolve uniquely back to `el`:
+
+1. a unique `#id`,
+2. a `[role="X"][aria-label="Y"]` attribute combo,
+3. a stable `data-*` fingerprint (`data-testid` / `data-test` / `data-qa` /
+   `data-cy`),
+4. the structural `nth-of-type` path (`buildSelector`, anchored at the nearest
+   id-bearing ancestor).
+
+The chain always contains at least the structural path, and ≥2 candidates for
+an element with a unique `id`. Id and class candidates are escaped via
+`CSS.escape` (with a JSDOM fallback); attribute values are escaped for their
+double-quoted context. The executor tries each entry in order, so a single
+broken selector no longer kills the run — the node is stale only when **every**
+candidate fails.
+
+Helper exports `resolveAccessibleName`, `computeRole`, `buildSelector`, and
+`buildSelectorChain` are available for testing and reuse.
 
 ## Executors
 
-Each executor resolves an `index` to a live element via its node's `selector`
-and returns a `ToolResult`.
+Each executor resolves an `index` to a live element by trying its node's
+`selectors` chain in order (first match wins) and returns a `ToolResult`.
 
 ```ts
 import {
@@ -89,12 +106,15 @@ navigate(url);                        // window.location.assign(url)
 
 ### Stale-index recovery
 
-If a node's `selector` no longer matches an element (the page changed since
-serialization), the executor returns:
+If **every** selector in a node's `selectors` chain fails to match (the page
+changed since serialization, or the chain is empty), the executor returns:
 
 ```ts
-{ ok: false, stale: true, error: "Selector … no longer matches" }
+{ ok: false, stale: true, error: "No selector in [ … ] still matches" }
 ```
+
+As long as any one candidate in the chain still resolves, the call succeeds —
+a single broken primary selector falls through to the next candidate.
 
 The `core` Engine reacts to `stale: true` by re-serializing and retrying the
 **same** tool call, up to **2 retries**, then emits `RUN_ERROR`.

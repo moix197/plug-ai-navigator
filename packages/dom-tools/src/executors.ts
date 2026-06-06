@@ -13,15 +13,27 @@ function resolveElement(
 ): { element: Element } | ToolResult {
   const node = nodes.find((n) => n.index === index);
   if (!node) return { ok: false, error: `No node with index ${index}` };
-  const element = document.querySelector(node.selector);
+  const element = resolveSelectors(node.selectors);
   if (!element) {
     return {
       ok: false,
       stale: true,
-      error: `Selector ${node.selector} no longer matches`,
+      error: `No selector in [${node.selectors.join(", ")}] still matches`,
     };
   }
   return { element };
+}
+
+/**
+ * Resolve the first selector in the fallback chain that still matches an
+ * element. Returns null when the chain is empty or every selector is stale.
+ */
+function resolveSelectors(selectors: string[]): Element | null {
+  for (const selector of selectors) {
+    const element = document.querySelector(selector);
+    if (element) return element;
+  }
+  return null;
 }
 
 /** Click the element at `index`, dispatching a real bubbling MouseEvent. */
@@ -88,11 +100,11 @@ export function selectOption(
 export function read(index: number, nodes: AccessibilityNode[]): ToolResult {
   const node = nodes.find((n) => n.index === index);
   if (!node) return { ok: false, error: `No node with index ${index}` };
-  if (!document.querySelector(node.selector)) {
+  if (!resolveSelectors(node.selectors)) {
     return {
       ok: false,
       stale: true,
-      error: `Selector ${node.selector} no longer matches`,
+      error: `No selector in [${node.selectors.join(", ")}] still matches`,
     };
   }
   return { ok: true, value: node.value ? `${node.name}: ${node.value}` : node.name };

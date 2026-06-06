@@ -6,7 +6,7 @@ import type { Tool } from "../toolRegistry.js";
 import type { AgUiEvent, AccessibilityNode, ToolResult } from "@plug-ai/shared";
 
 const NODES: AccessibilityNode[] = [
-  { index: 0, role: "button", name: "Go", selector: "button" },
+  { index: 0, role: "button", name: "Go", selectors: ["button"] },
 ];
 
 /**
@@ -445,5 +445,50 @@ describe("Engine.run", () => {
     expect(events.map((e) => e.type)).toEqual(["RUN_STARTED", "RUN_ERROR"]);
     const err = events.find((e) => e.type === "RUN_ERROR");
     expect(err).toMatchObject({ error: "stream failed" });
+  });
+});
+
+/** Capture the `system` prompt the Engine hands to `streamText`. */
+function captureSystemPrompt(nodes: AccessibilityNode[]): Promise<string> {
+  return new Promise((resolve) => {
+    const capturing = ((opts: Parameters<typeof streamText>[0]) => {
+      resolve(typeof opts.system === "string" ? opts.system : "");
+      return { fullStream: (async function* () {})() } as unknown as ReturnType<
+        typeof streamText
+      >;
+    }) as typeof streamText;
+
+    void new Engine().run(
+      {
+        goal: "go",
+        mode: "auto",
+        nodes,
+        registry: createDefaultRegistry(),
+        execute: async () => ({ ok: true }),
+        apiKey: "k",
+        streamTextFn: capturing,
+      },
+      () => {},
+    );
+  });
+}
+
+describe("buildSystemPrompt outline", () => {
+  it("renders only the primary selector (selectors[0]) of each node", async () => {
+    const nodes: AccessibilityNode[] = [
+      {
+        index: 0,
+        role: "button",
+        name: "Submit",
+        // Primary is the unique id; the rest of the chain is fallback-only.
+        selectors: ["#submit", '[role="button"][aria-label="Submit"]', "button:nth-of-type(1)"],
+      },
+    ];
+    const prompt = await captureSystemPrompt(nodes);
+
+    expect(prompt).toContain('[0] button "Submit" selector="#submit"');
+    // The fallback chain is never exposed to the model.
+    expect(prompt).not.toContain('[role="button"][aria-label="Submit"]');
+    expect(prompt).not.toContain("nth-of-type");
   });
 });

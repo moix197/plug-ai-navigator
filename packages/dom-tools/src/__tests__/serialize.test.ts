@@ -4,6 +4,7 @@ import {
   resolveAccessibleName,
   computeRole,
   buildSelector,
+  buildSelectorChain,
 } from "../serialize.js";
 
 beforeEach(() => {
@@ -85,12 +86,26 @@ describe("serializeA11yTree", () => {
       <button id="off" disabled>Off</button>
     `;
     const nodes = serializeA11yTree();
-    const byId = (sel: string) => nodes.find((n) => n.selector === sel);
+    const byId = (sel: string) =>
+      nodes.find((n) => n.selectors.includes(sel));
 
     expect(byId("#name")?.value).toBe("Ada");
     expect(byId("#agree")?.state?.checked).toBe(true);
     expect(byId("#menu")?.state?.expanded).toBe(true);
     expect(byId("#off")?.state?.disabled).toBe(true);
+  });
+
+  it("emits a non-empty selectors chain per node, each matching the element", () => {
+    document.body.innerHTML = `
+      <button id="go" role="button" aria-label="Go now" data-testid="go-btn">Go</button>
+    `;
+    const [node] = serializeA11yTree();
+    expect(node.selectors.length).toBeGreaterThanOrEqual(2);
+    for (const selector of node.selectors) {
+      expect(document.querySelector(selector)).toBe(
+        document.getElementById("go"),
+      );
+    }
   });
 });
 
@@ -153,5 +168,58 @@ describe("buildSelector", () => {
     expect(selector).toContain("#wrap");
     expect(selector).toContain("button:nth-of-type(2)");
     expect(document.querySelector(selector)).toBe(second);
+  });
+});
+
+describe("buildSelectorChain", () => {
+  it("returns >=2 candidates for an element with an id, all matching it", () => {
+    document.body.innerHTML = `
+      <button id="submit" role="button" aria-label="Submit">Submit</button>
+    `;
+    const el = document.getElementById("submit")!;
+    const chain = buildSelectorChain(el);
+
+    expect(chain.length).toBeGreaterThanOrEqual(2);
+    // The unique id is the best (first) candidate.
+    expect(chain[0]).toBe("#submit");
+    // The role+name attribute combo is part of the chain.
+    expect(chain).toContain('[role="button"][aria-label="Submit"]');
+    for (const selector of chain) {
+      expect(document.querySelector(selector)).toBe(el);
+    }
+  });
+
+  it("returns >=1 candidate (the nth-of-type path) for an element without an id", () => {
+    document.body.innerHTML = `
+      <div id="wrap">
+        <button>A</button>
+        <button>B</button>
+      </div>`;
+    const second = document.querySelectorAll("#wrap button")[1]!;
+    const chain = buildSelectorChain(second);
+
+    expect(chain.length).toBeGreaterThanOrEqual(1);
+    expect(chain.some((s) => s.includes("nth-of-type(2)"))).toBe(true);
+    for (const selector of chain) {
+      expect(document.querySelector(selector)).toBe(second);
+    }
+  });
+
+  it("includes a data-* fingerprint candidate when present", () => {
+    document.body.innerHTML = `
+      <button data-testid="checkout">Pay</button>
+    `;
+    const el = document.querySelector("[data-testid='checkout']")!;
+    const chain = buildSelectorChain(el);
+    expect(chain).toContain('[data-testid="checkout"]');
+  });
+
+  it("escapes id candidates via CSS.escape (no quoting regression)", () => {
+    document.body.innerHTML = `<button id="a.b">X</button>`;
+    const el = document.getElementById("a.b")!;
+    const chain = buildSelectorChain(el);
+    // The dot in the id is escaped so the selector resolves back to the element.
+    expect(chain[0]).toBe("#a\\.b");
+    expect(document.querySelector(chain[0]!)).toBe(el);
   });
 });

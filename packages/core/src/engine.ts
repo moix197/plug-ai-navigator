@@ -289,9 +289,15 @@ function buildSystemPrompt(nodes: AccessibilityNode[]): string {
   ].join("\n");
 }
 
-/** One outline line: index, role, name, and any value/state annotations. */
+/**
+ * One outline line: index, role, name, the primary selector, and any
+ * value/state annotations. Only `selectors[0]` (the best candidate) is
+ * rendered — the model never sees the fallback chain.
+ */
 function formatNode(n: AccessibilityNode): string {
   const parts = [`[${n.index}] ${sanitize(n.role)} "${sanitize(n.name)}"`];
+  const primarySelector = n.selectors[0];
+  if (primarySelector) parts.push(`selector="${sanitize(primarySelector)}"`);
   if (n.value) parts.push(`value="${sanitize(n.value)}"`);
   if (n.state?.disabled) parts.push("disabled");
   if (n.state?.checked) parts.push("checked");
