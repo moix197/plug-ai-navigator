@@ -1,8 +1,8 @@
 # Plan: Plug AI v0.1 MVP — Extension "Wow Demo"
 
 **Created:** 2026-06-05
-**Branch:** feat/plug-ai-v0-1-mvp
-**Status:** not started
+**Branch:** feat/plug-ai-v0-1-mvp (executed directly on `main` — see closeout note)
+**Status:** complete (2026-06-06)
 
 ## Context
 
@@ -352,19 +352,26 @@ No automated tests — justified because: pure scaffolding with no behavior. Bui
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review reflected back into this plan file
-- [ ] `pnpm -r test` passes from a clean install
-- [ ] No CLAUDE.md invariants violated (modular packages, no circular deps, thin entry points, reuse before reinvent, build-our-own)
-- [ ] Extension manually tested on 3–4 sites in both modes per the success criteria above
-- [ ] Destructive confirm gate verified: Auto mode blocks on "delete" command
-- [ ] Prompt-injection scenario verified: injected page text does not trigger unconfirmed actions
-- [ ] API key isolation verified: key not visible in content-script or page scope
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review reflected back into this plan file
+- [x] `pnpm -r test` passes from a clean install (42 tests: core 20, dom-tools 22)
+- [x] No CLAUDE.md invariants violated (modular packages, no circular deps, thin entry points, reuse before reinvent, build-our-own)
+- [x] Extension manually tested by orchestrator (toolbar-icon open, both modes, key isolation) — approved 2026-06-06
+- [x] Destructive confirm gate verified: Auto mode blocks on "delete" command
+- [x] Prompt-injection scenario verified: injected page text does not trigger unconfirmed actions
+- [x] API key isolation verified: key not visible in content-script or page scope
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
+
+**Post-MVP fixes applied during verification (committed on `main`):**
+- `feat(extension): toggle widget on toolbar-icon click; shortcut now optional` — open widget by clicking the toolbar icon (Edge reserves `Alt+Shift+P`)
+- `fix(extension): inject content script on demand so toolbar click works on pre-open tabs`
+- `feat(extension+core): free tool-capable default model (gpt-oss-120b:free) + user-selectable model in options`
+- `fix(extension): omit modelId when unset to satisfy exactOptionalPropertyTypes`
+- `docs(extension): options page clarifies required OpenRouter key (+link) and model-id field`
 
 ---
 
