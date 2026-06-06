@@ -17,6 +17,9 @@
     }
   ],
   "options_page": "options.html",
+  "action": {
+    "default_title": "Plug AI"
+  },
   "commands": {
     "toggle-widget": {
       "suggested_key": {

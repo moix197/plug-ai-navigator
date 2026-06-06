@@ -23,13 +23,21 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onDisconnect.addListener(() => session.dispose());
 });
 
+/** Tell a tab's content script to toggle the widget. */
+function toggleWidgetOnTab(tabId: number): void {
+  void chrome.tabs.sendMessage(tabId, { type: "TOGGLE_WIDGET" });
+}
+
 /** Relay the rebindable shortcut to the active tab's content script. */
 chrome.commands.onCommand.addListener(async (command) => {
   if (command !== "toggle-widget") return;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id !== undefined) {
-    void chrome.tabs.sendMessage(tab.id, { type: "TOGGLE_WIDGET" });
-  }
+  if (tab?.id !== undefined) toggleWidgetOnTab(tab.id);
+});
+
+/** Toolbar-icon click toggles the widget on the clicked tab. */
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.id !== undefined) toggleWidgetOnTab(tab.id);
 });
 
 /**
