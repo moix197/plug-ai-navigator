@@ -1,17 +1,295 @@
-import type { AccessibilityNode } from "@plug-ai/shared";
+import type { AccessibilityNode, NodeState } from "@plug-ai/shared";
 
 /**
- * Phase 2 micro-stub: returns a fixed handful of accessibility nodes instead of
- * walking the real DOM. Proves the end-to-end pipeline before Phase 3 replaces
- * this with a real `TreeWalker`-based serializer.
+ * Maximum number of nodes the serializer emits. Caps token cost and keeps the
+ * model focused on a tractable outline even on very large pages.
+ */
+const MAX_NODES = 400;
+
+/** Beyond this many consecutive same-role nodes, the rest are collapsed away. */
+const SAME_ROLE_RUN_LIMIT = 5;
+
+/** Tags that are interactive regardless of role. */
+const INTERACTIVE_TAGS = new Set([
+  "A",
+  "BUTTON",
+  "INPUT",
+  "SELECT",
+  "TEXTAREA",
+  "SUMMARY",
+]);
+
+/** Explicit ARIA roles we treat as interactive. */
+const INTERACTIVE_ROLES = new Set([
+  "button",
+  "link",
+  "checkbox",
+  "radio",
+  "switch",
+  "tab",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "textbox",
+  "searchbox",
+  "combobox",
+  "slider",
+  "spinbutton",
+]);
+
+/** Implicit ARIA role for a tag, used when no explicit `role` is present. */
+const IMPLICIT_ROLE: Record<string, string> = {
+  A: "link",
+  BUTTON: "button",
+  SELECT: "combobox",
+  TEXTAREA: "textbox",
+  SUMMARY: "button",
+};
+
+/**
+ * KNOWN LIMITATION: `aria-describedby` (supplementary description, distinct from
+ * the primary accessible name) and composite-widget roles (e.g. a `combobox`
+ * that owns a separate `listbox` via `aria-owns`) are not fully resolved. Names
+ * for those patterns may be incomplete. Tracked as a v0.2 improvement.
+ */
+
+/**
+ * Walk `document.body` and produce a pruned, indexed outline of the page's
+ * interactive elements for the model to act on.
  *
- * The selectors target generic elements present on most pages so the click
- * executor can resolve at least one during manual verification.
+ * Pruning removes aria-hidden, `display:none`/`visibility:hidden`, and offscreen
+ * nodes; long runs of same-role siblings are collapsed; output is capped at
+ * {@link MAX_NODES}.
  */
 export function serializeA11yTree(): AccessibilityNode[] {
-  return [
-    { index: 0, role: "button", name: "First button", selector: "button" },
-    { index: 1, role: "link", name: "First link", selector: "a" },
-    { index: 2, role: "textbox", name: "First input", selector: "input" },
-  ];
+  const walker = document.createTreeWalker(
+    document.body,
+    NodeFilter.SHOW_ELEMENT,
+  );
+  const nodes: AccessibilityNode[] = [];
+  let sameRoleRun = 0;
+  let previousRole = "";
+
+  for (
+    let el = walker.nextNode() as Element | null;
+    el !== null && nodes.length < MAX_NODES;
+    el = walker.nextNode() as Element | null
+  ) {
+    if (!isInteractive(el) || !isVisible(el)) continue;
+
+    const role = computeRole(el);
+    sameRoleRun = role === previousRole ? sameRoleRun + 1 : 0;
+    previousRole = role;
+    if (sameRoleRun >= SAME_ROLE_RUN_LIMIT) continue;
+
+    nodes.push(describeNode(el, role, nodes.length));
+  }
+  return nodes;
+}
+
+/** Build the serialized node for an element at a given index. */
+function describeNode(
+  el: Element,
+  role: string,
+  index: number,
+): AccessibilityNode {
+  const node: AccessibilityNode = {
+    index,
+    role,
+    name: resolveAccessibleName(el),
+    selector: buildSelector(el),
+  };
+  const value = readValue(el);
+  if (value !== undefined) node.value = value;
+  const state = computeState(el);
+  if (state) node.state = state;
+  return node;
+}
+
+/** Whether an element is something the model can meaningfully act on. */
+function isInteractive(el: Element): boolean {
+  if (INTERACTIVE_TAGS.has(el.tagName)) {
+    return !(el instanceof HTMLInputElement && el.type === "hidden");
+  }
+  const role = el.getAttribute("role");
+  return role !== null && INTERACTIVE_ROLES.has(role);
+}
+
+/**
+ * Whether an element is rendered and on-screen. aria-hidden, `display:none`,
+ * `visibility:hidden`, and zero-size/off-viewport boxes are all pruned.
+ */
+function isVisible(el: Element): boolean {
+  if (el.closest("[aria-hidden='true']") !== null) return false;
+  const style = getComputedStyle(el);
+  if (style.display === "none" || style.visibility === "hidden") return false;
+  return isOnScreen(el);
+}
+
+/**
+ * True when the element has a non-zero box inside the viewport. Guarded for
+ * JSDOM, where layout is unavailable and every rect is zero — there we cannot
+ * distinguish on/offscreen, so we do not prune on geometry.
+ */
+function isOnScreen(el: Element): boolean {
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return !hasLayout();
+  if (rect.bottom <= 0 || rect.right <= 0) return false;
+  return rect.top < window.innerHeight && rect.left < window.innerWidth;
+}
+
+/** Whether the environment computes real layout (false under JSDOM). */
+function hasLayout(): boolean {
+  return document.body.getBoundingClientRect().height > 0;
+}
+
+/**
+ * Accessible name via the fallback chain: `aria-label` → `aria-labelledby`
+ * (dereferenced ids) → `placeholder` → visible text.
+ */
+export function resolveAccessibleName(el: Element): string {
+  const ariaLabel = el.getAttribute("aria-label");
+  if (ariaLabel) return ariaLabel.trim();
+
+  const labelledBy = resolveLabelledBy(el);
+  if (labelledBy) return labelledBy;
+
+  const placeholder = el.getAttribute("placeholder");
+  if (placeholder) return placeholder.trim();
+
+  return visibleText(el);
+}
+
+/** Dereference `aria-labelledby` ids and join their text. */
+function resolveLabelledBy(el: Element): string {
+  const ids = el.getAttribute("aria-labelledby");
+  if (!ids) return "";
+  return ids
+    .split(/\s+/)
+    .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Visible text of an element, preferring `innerText` when available. */
+function visibleText(el: Element): string {
+  const text =
+    el instanceof HTMLElement && typeof el.innerText === "string"
+      ? el.innerText
+      : (el.textContent ?? "");
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** Explicit `role` attribute, else the tag's implicit role, else the tag name. */
+export function computeRole(el: Element): string {
+  const explicit = el.getAttribute("role");
+  if (explicit) return explicit;
+  if (el instanceof HTMLInputElement) return inputRole(el);
+  return IMPLICIT_ROLE[el.tagName] ?? el.tagName.toLowerCase();
+}
+
+/** Map an `<input>` type to its ARIA role. */
+function inputRole(el: HTMLInputElement): string {
+  switch (el.type) {
+    case "checkbox":
+      return "checkbox";
+    case "radio":
+      return "radio";
+    case "button":
+    case "submit":
+    case "reset":
+      return "button";
+    case "search":
+      return "searchbox";
+    default:
+      return "textbox";
+  }
+}
+
+/** Current value of a form control, or undefined for non-value elements. */
+function readValue(el: Element): string | undefined {
+  if (
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement
+  ) {
+    return el.value;
+  }
+  return undefined;
+}
+
+/** Interaction-relevant state flags, or undefined when none apply. */
+function computeState(el: Element): NodeState | undefined {
+  const state: NodeState = {};
+  if (isDisabled(el)) state.disabled = true;
+  const checked = isChecked(el);
+  if (checked !== undefined) state.checked = checked;
+  const expanded = el.getAttribute("aria-expanded");
+  if (expanded !== null) state.expanded = expanded === "true";
+  return Object.keys(state).length > 0 ? state : undefined;
+}
+
+/** Disabled via the native property or `aria-disabled`. */
+function isDisabled(el: Element): boolean {
+  if ("disabled" in el && (el as { disabled: boolean }).disabled) return true;
+  return el.getAttribute("aria-disabled") === "true";
+}
+
+/** Checked state for checkbox/radio elements, else undefined. */
+function isChecked(el: Element): boolean | undefined {
+  if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
+    return el.checked;
+  }
+  const ariaChecked = el.getAttribute("aria-checked");
+  if (ariaChecked !== null) return ariaChecked === "true";
+  return undefined;
+}
+
+/**
+ * Stable CSS selector: prefer a unique `id`, otherwise an `nth-of-type` path
+ * from the nearest id-anchored ancestor (or the document root).
+ */
+export function buildSelector(el: Element): string {
+  if (el.id && isUniqueId(el.id)) return `#${escapeId(el.id)}`;
+
+  const parts: string[] = [];
+  for (
+    let current: Element | null = el;
+    current !== null && current !== document.documentElement;
+    current = current.parentElement
+  ) {
+    if (current.id && isUniqueId(current.id)) {
+      parts.unshift(`#${escapeId(current.id)}`);
+      break;
+    }
+    parts.unshift(nthOfTypeSegment(current));
+  }
+  return parts.join(" > ");
+}
+
+/** Whether an id resolves to exactly one element (safe to use as a selector). */
+function isUniqueId(id: string): boolean {
+  return document.querySelectorAll(`#${escapeId(id)}`).length === 1;
+}
+
+/**
+ * Escape an id for use in a CSS selector. Prefers the native `CSS.escape`;
+ * falls back to a minimal escaper where it is unavailable (e.g. JSDOM).
+ */
+function escapeId(id: string): string {
+  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+    return CSS.escape(id);
+  }
+  return id.replace(/([^\w-])/g, "\\$1");
+}
+
+/** `tag:nth-of-type(n)` segment positioning an element among same-tag siblings. */
+function nthOfTypeSegment(el: Element): string {
+  const tag = el.tagName.toLowerCase();
+  const parent = el.parentElement;
+  if (!parent) return tag;
+  const sameTag = [...parent.children].filter((c) => c.tagName === el.tagName);
+  if (sameTag.length === 1) return tag;
+  return `${tag}:nth-of-type(${sameTag.indexOf(el) + 1})`;
 }

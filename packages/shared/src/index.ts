@@ -12,6 +12,7 @@ export { tsupBase, defineTsup } from "../tsup.base.js";
 
 export type {
   AccessibilityNode,
+  NodeState,
   ToolName,
   ToolCall,
   ToolResult,

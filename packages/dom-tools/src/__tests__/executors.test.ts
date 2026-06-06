@@ -1,16 +1,26 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { clickElement, typeInElement } from "../executors.js";
+import {
+  clickElement,
+  typeInElement,
+  selectOption,
+  read,
+} from "../executors.js";
 import type { AccessibilityNode } from "@plug-ai/shared";
 
 const NODES: AccessibilityNode[] = [
   { index: 0, role: "button", name: "Go", selector: "#go" },
   { index: 1, role: "textbox", name: "Name", selector: "#name" },
+  { index: 2, role: "combobox", name: "Country", selector: "#country" },
 ];
 
 beforeEach(() => {
   document.body.innerHTML = `
     <button id="go">Go</button>
     <input id="name" />
+    <select id="country">
+      <option value="us">US</option>
+      <option value="ca">CA</option>
+    </select>
   `;
 });
 
@@ -29,10 +39,10 @@ describe("clickElement", () => {
     expect(result.error).toContain("99");
   });
 
-  it("returns ok:false when the selector matches nothing", () => {
+  it("returns stale when the selector no longer matches", () => {
     document.body.innerHTML = "";
     const result = clickElement(0, NODES);
-    expect(result.ok).toBe(false);
+    expect(result).toMatchObject({ ok: false, stale: true });
     expect(result.error).toContain("#go");
   });
 });
@@ -56,5 +66,44 @@ describe("typeInElement", () => {
     const result = typeInElement(0, "x", NODES);
     expect(result.ok).toBe(false);
     expect(result.error).toContain("not editable");
+  });
+});
+
+describe("selectOption", () => {
+  it("sets the value and dispatches change", () => {
+    const select = document.querySelector("#country") as HTMLSelectElement;
+    const onChange = vi.fn();
+    select.addEventListener("change", onChange);
+
+    const result = selectOption(2, "ca", NODES);
+    expect(result).toEqual({ ok: true });
+    expect(select.value).toBe("ca");
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  it("returns ok:false for an unknown option value", () => {
+    const result = selectOption(2, "zz", NODES);
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("zz");
+  });
+
+  it("returns ok:false when the element is not a select", () => {
+    const result = selectOption(0, "us", NODES);
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("not a select");
+  });
+});
+
+describe("read", () => {
+  it("returns the accessible name, with value when present", () => {
+    const withValue: AccessibilityNode[] = [
+      { index: 0, role: "textbox", name: "Name", selector: "#name", value: "Ada" },
+    ];
+    expect(read(0, withValue)).toEqual({ ok: true, value: "Name: Ada" });
+  });
+
+  it("flags stale when the selector no longer matches", () => {
+    document.body.innerHTML = "";
+    expect(read(0, NODES)).toMatchObject({ ok: false, stale: true });
   });
 });

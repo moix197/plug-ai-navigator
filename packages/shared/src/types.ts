@@ -18,10 +18,21 @@ export interface AccessibilityNode {
   role: string;
   name: string;
   selector: string;
+  /** Current value of a form control (input/textarea/select), when present. */
+  value?: string;
+  /** ARIA/native state flags relevant to interaction. Omitted when all false. */
+  state?: NodeState;
 }
 
-/** Names of the tools the model may call this phase. */
-export type ToolName = "click" | "type";
+/** Interaction-relevant state flags for a node. */
+export interface NodeState {
+  disabled?: boolean;
+  checked?: boolean;
+  expanded?: boolean;
+}
+
+/** Names of the tools the model may call. */
+export type ToolName = "click" | "type" | "select" | "navigate" | "read";
 
 /** A tool call requested by the model. */
 export interface ToolCall {
@@ -36,6 +47,13 @@ export interface ToolCall {
 export interface ToolResult {
   ok: boolean;
   error?: string;
+  /**
+   * Set when the resolved selector no longer matches an element — the page
+   * changed since serialization. The Engine re-serializes and retries.
+   */
+  stale?: boolean;
+  /** Returned by `read`: the accessible name/value of the target node. */
+  value?: string;
 }
 
 /**

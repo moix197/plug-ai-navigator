@@ -8,6 +8,10 @@ export type {
 export {
   ToolRegistry,
   clickTool,
+  typeTool,
+  selectTool,
+  readTool,
+  navigateTool,
   createDefaultRegistry,
 } from "./toolRegistry.js";
 export type { Tool, ToolSource } from "./toolRegistry.js";

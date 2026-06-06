@@ -6,11 +6,20 @@
  * API key is never requested or received here.
  */
 import { mountWidget, type WidgetHandle } from "@plug-ai/ui";
-import { serializeA11yTree, clickElement } from "@plug-ai/dom-tools";
+import {
+  serializeA11yTree,
+  clickElement,
+  typeInElement,
+  selectOption,
+  read,
+  navigate,
+} from "@plug-ai/dom-tools";
 import type {
+  AccessibilityNode,
   RunRequest,
   RunResponse,
   ToolCall,
+  ToolName,
   ToolResult,
 } from "@plug-ai/shared";
 
@@ -56,10 +65,27 @@ function handleResponse(port: chrome.runtime.Port, msg: RunResponse): void {
   }
 }
 
-/** Execute a tool call against the live DOM. Always auto-executes this phase. */
+/**
+ * Dispatch a tool call to its DOM executor. The tree is re-serialized on every
+ * call so retried (stale) calls resolve against the current page.
+ */
+const TOOL_DISPATCH: Record<
+  ToolName,
+  (call: ToolCall, nodes: AccessibilityNode[]) => ToolResult
+> = {
+  click: (call, nodes) => clickElement(call.args.index as number, nodes),
+  type: (call, nodes) =>
+    typeInElement(call.args.index as number, call.args.text as string, nodes),
+  select: (call, nodes) =>
+    selectOption(call.args.index as number, call.args.value as string, nodes),
+  read: (call, nodes) => read(call.args.index as number, nodes),
+  navigate: (call) => navigate(call.args.url as string),
+};
+
 function runToolCall(call: ToolCall): ToolResult {
-  const nodes = serializeA11yTree();
-  return clickElement(call.args.index as number, nodes);
+  const handler = TOOL_DISPATCH[call.name];
+  if (!handler) return { ok: false, error: `Unknown tool ${call.name}` };
+  return handler(call, serializeA11yTree());
 }
 
 function sendRequest(port: chrome.runtime.Port, msg: RunRequest): void {

@@ -1,17 +1,26 @@
 import type { AccessibilityNode, ToolResult } from "@plug-ai/shared";
 
 /**
- * Resolve a node index to its live DOM element, or return a typed failure.
- * Centralizes the index → selector → element lookup every executor needs.
+ * Resolve a node index to its live DOM element.
+ *
+ * Distinguishes two failure modes: an unknown index (a model mistake) versus a
+ * selector that no longer matches (the page changed since serialization). The
+ * latter is reported as `stale` so the Engine can re-serialize and retry.
  */
 function resolveElement(
   index: number,
   nodes: AccessibilityNode[],
-): { element: Element } | { error: string } {
+): { element: Element } | ToolResult {
   const node = nodes.find((n) => n.index === index);
-  if (!node) return { error: `No node with index ${index}` };
+  if (!node) return { ok: false, error: `No node with index ${index}` };
   const element = document.querySelector(node.selector);
-  if (!element) return { error: `No element matches selector ${node.selector}` };
+  if (!element) {
+    return {
+      ok: false,
+      stale: true,
+      error: `Selector ${node.selector} no longer matches`,
+    };
+  }
   return { element };
 }
 
@@ -21,7 +30,7 @@ export function clickElement(
   nodes: AccessibilityNode[],
 ): ToolResult {
   const resolved = resolveElement(index, nodes);
-  if ("error" in resolved) return { ok: false, error: resolved.error };
+  if ("ok" in resolved) return resolved;
   resolved.element.dispatchEvent(
     new MouseEvent("click", { bubbles: true, cancelable: true }),
   );
@@ -29,8 +38,8 @@ export function clickElement(
 }
 
 /**
- * Type `text` into the element at `index`: focus, set value, dispatch the
- * native `input` and `change` events frameworks listen for.
+ * Type `text` into the element at `index`: focus, clear, set value, then
+ * dispatch the native `input` and `change` events frameworks listen for.
  */
 export function typeInElement(
   index: number,
@@ -38,7 +47,7 @@ export function typeInElement(
   nodes: AccessibilityNode[],
 ): ToolResult {
   const resolved = resolveElement(index, nodes);
-  if ("error" in resolved) return { ok: false, error: resolved.error };
+  if ("ok" in resolved) return resolved;
   const element = resolved.element;
   if (
     !(element instanceof HTMLInputElement) &&
@@ -47,8 +56,50 @@ export function typeInElement(
     return { ok: false, error: `Element ${index} is not editable` };
   }
   element.focus();
+  element.value = "";
   element.value = text;
   element.dispatchEvent(new InputEvent("input", { bubbles: true }));
   element.dispatchEvent(new Event("change", { bubbles: true }));
+  return { ok: true };
+}
+
+/** Set a `<select>`'s value at `index` and dispatch `change`. */
+export function selectOption(
+  index: number,
+  value: string,
+  nodes: AccessibilityNode[],
+): ToolResult {
+  const resolved = resolveElement(index, nodes);
+  if ("ok" in resolved) return resolved;
+  const element = resolved.element;
+  if (!(element instanceof HTMLSelectElement)) {
+    return { ok: false, error: `Element ${index} is not a select` };
+  }
+  const match = [...element.options].some((o) => o.value === value);
+  if (!match) {
+    return { ok: false, error: `No option with value "${value}"` };
+  }
+  element.value = value;
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+  return { ok: true };
+}
+
+/** Read the accessible name (and value, when present) of the node at `index`. */
+export function read(index: number, nodes: AccessibilityNode[]): ToolResult {
+  const node = nodes.find((n) => n.index === index);
+  if (!node) return { ok: false, error: `No node with index ${index}` };
+  if (!document.querySelector(node.selector)) {
+    return {
+      ok: false,
+      stale: true,
+      error: `Selector ${node.selector} no longer matches`,
+    };
+  }
+  return { ok: true, value: node.value ? `${node.name}: ${node.value}` : node.name };
+}
+
+/** Navigate the page to `url` via `window.location.assign`. */
+export function navigate(url: string): ToolResult {
+  window.location.assign(url);
   return { ok: true };
 }

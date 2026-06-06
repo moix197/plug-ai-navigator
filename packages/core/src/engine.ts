@@ -34,6 +34,20 @@ export interface RunConfig {
 /** Cap on tool-use turns; a safety net against runaway loops. */
 const DEFAULT_MAX_STEPS = 8;
 
+/** How many extra times a stale tool call is re-attempted after re-serializing. */
+const MAX_STALE_RETRIES = 2;
+
+/**
+ * Thrown when a tool call keeps resolving to a stale element past the retry cap.
+ * Surfaces through the stream drain so `run` emits a clean RUN_ERROR.
+ */
+class StaleRetryError extends Error {
+  constructor(toolName: string) {
+    super(`Tool "${toolName}" failed: element kept going stale after retries`);
+    this.name = "StaleRetryError";
+  }
+}
+
 /**
  * Drives one natural-language goal to completion via an AI SDK `streamText`
  * tool-use loop, emitting AG-UI events for every step.
@@ -116,24 +130,49 @@ function toAiTool(
         args,
       };
       onEvent(agui.toolCallPending(call));
-      const result = await execute(call);
+      const result = await executeWithStaleRetry(call, execute);
       onEvent(agui.toolCallResult(call.id, result));
       return result;
     },
   });
 }
 
+/**
+ * Run a tool call, re-attempting on a stale-index result. Each retry re-invokes
+ * the delegate, which re-serializes the page before resolving the selector.
+ * Past {@link MAX_STALE_RETRIES} a {@link StaleRetryError} aborts the run.
+ */
+async function executeWithStaleRetry(
+  call: ToolCall,
+  execute: ToolExecutor,
+): Promise<ToolResult> {
+  let result = await execute(call);
+  for (let attempt = 0; result.stale && attempt < MAX_STALE_RETRIES; attempt++) {
+    result = await execute(call);
+  }
+  if (result.stale) throw new StaleRetryError(call.name);
+  return result;
+}
+
 /** System prompt embedding the (untrusted) page outline as plain data. */
 function buildSystemPrompt(nodes: AccessibilityNode[]): string {
-  const outline = nodes
-    .map((n) => `[${n.index}] ${n.role} "${n.name}"`)
-    .join("\n");
+  const outline = nodes.map(formatNode).join("\n");
   return [
     "You are a web automation agent. Use the provided tools to accomplish the user's goal on the current page.",
     "The page's interactive elements are listed below; refer to an element by its index.",
     "Page elements:",
     outline,
   ].join("\n");
+}
+
+/** One outline line: index, role, name, and any value/state annotations. */
+function formatNode(n: AccessibilityNode): string {
+  const parts = [`[${n.index}] ${n.role} "${n.name}"`];
+  if (n.value) parts.push(`value="${n.value}"`);
+  if (n.state?.disabled) parts.push("disabled");
+  if (n.state?.checked) parts.push("checked");
+  if (n.state?.expanded) parts.push("expanded");
+  return parts.join(" ");
 }
 
 /** Narrow an unknown thrown value to a message string. */

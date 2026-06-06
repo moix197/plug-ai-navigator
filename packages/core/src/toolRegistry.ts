@@ -60,7 +60,7 @@ export class ToolRegistry {
   }
 }
 
-/** The single built-in tool wired up this phase: click an indexed element. */
+/** Click an indexed element. */
 export const clickTool: Tool = {
   name: "click",
   description:
@@ -71,9 +71,55 @@ export const clickTool: Tool = {
   source: "builtin",
 };
 
+/** Type text into an indexed input or textarea. */
+export const typeTool: Tool = {
+  name: "type",
+  description:
+    "Type text into the editable element (input/textarea) at the given index.",
+  schema: z.object({
+    index: z.number().int().describe("Index of the element to type into."),
+    text: z.string().describe("Text to type."),
+  }),
+  source: "builtin",
+};
+
+/** Choose an option in an indexed `<select>`. */
+export const selectTool: Tool = {
+  name: "select",
+  description: "Select an option (by its value) in the <select> at the given index.",
+  schema: z.object({
+    index: z.number().int().describe("Index of the select element."),
+    value: z.string().describe("The option value to select."),
+  }),
+  source: "builtin",
+};
+
+/** Read back an element's accessible name and value. */
+export const readTool: Tool = {
+  name: "read",
+  description:
+    "Read the accessible name and current value of the element at the given index.",
+  schema: z.object({
+    index: z.number().int().describe("Index of the element to read."),
+  }),
+  source: "builtin",
+};
+
+/** Navigate the page to a URL. */
+export const navigateTool: Tool = {
+  name: "navigate",
+  description: "Navigate the current tab to the given URL.",
+  schema: z.object({
+    url: z.string().describe("Absolute or relative URL to navigate to."),
+  }),
+  source: "builtin",
+};
+
 /** A fresh registry pre-loaded with the built-in tools. */
 export function createDefaultRegistry(): ToolRegistry {
   const registry = new ToolRegistry();
-  registry.register(clickTool);
+  for (const tool of [clickTool, typeTool, selectTool, readTool, navigateTool]) {
+    registry.register(tool);
+  }
   return registry;
 }
