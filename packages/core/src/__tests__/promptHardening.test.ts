@@ -12,7 +12,7 @@ import type { AccessibilityNode } from "@plug-ai/shared";
 function captureSystemPrompt(nodes: AccessibilityNode[]): Promise<string> {
   return new Promise((resolve) => {
     const capturing = ((opts: Parameters<typeof streamText>[0]) => {
-      resolve(opts.system ?? "");
+      resolve(typeof opts.system === "string" ? opts.system : "");
       return {
         fullStream: (async function* () {})(),
       } as unknown as ReturnType<typeof streamText>;

@@ -224,6 +224,47 @@ describe("Engine.run", () => {
     expect(finished).toMatchObject({ status: "cancelled" });
   });
 
+  it("cancelPendingApprovals settles an awaiting run deterministically and clears pendingApprovals", async () => {
+    const events: AgUiEvent[] = [];
+    const execute = vi.fn(async (): Promise<ToolResult> => ({ ok: true }));
+
+    const engine = new Engine();
+    const run = engine.run(
+      {
+        goal: "click",
+        mode: "manual",
+        nodes: NODES,
+        registry: createDefaultRegistry(),
+        execute,
+        apiKey: "k",
+        streamTextFn: fakeStreamText(),
+      },
+      collect(events),
+    );
+
+    // Let the stream reach the pending gate, then simulate a mid-approval
+    // disconnect (as background's dispose does).
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(events.some((e) => e.type === "TOOL_CALL_PENDING")).toBe(true);
+
+    engine.cancelPendingApprovals();
+    // The run settles (resolves) instead of hanging; the guard rejects on deadlock.
+    await runWithDeadlockGuard(run);
+
+    // Cancelled via the same path as an explicit rejection; tool never ran.
+    expect(execute).not.toHaveBeenCalled();
+    const finished = events.find((e) => e.type === "RUN_FINISHED");
+    expect(finished).toMatchObject({ status: "cancelled" });
+
+    // pendingApprovals is cleared: a late verdict for the same id is a no-op
+    // (it has no resolver to fire and emits no further events).
+    const countBefore = events.length;
+    engine.approveToolCall("call-1");
+    await Promise.resolve();
+    expect(events.length).toBe(countBefore);
+  });
+
   it("Auto mode + destructive tool: gate fires and blocks until approval", async () => {
     const events: AgUiEvent[] = [];
     let executed = false;

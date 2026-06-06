@@ -80,9 +80,13 @@ class RunSession {
     this.pendingTools.delete(id);
   }
 
-  /** Content script disconnected — drop any pending tool round-trips. */
+  /**
+   * Content script disconnected — drop any pending tool round-trips and settle
+   * any approval the Engine is awaiting, so a mid-approval run doesn't hang.
+   */
   dispose(): void {
     this.pendingTools.clear();
+    this.engine.cancelPendingApprovals();
   }
 
   private emit(event: AgUiEvent): void {

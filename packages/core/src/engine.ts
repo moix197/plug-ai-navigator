@@ -106,6 +106,19 @@ export class Engine {
     this.pendingApprovals.delete(id);
   }
 
+  /**
+   * Tear down any in-flight approval so an awaiting {@link run} settles instead
+   * of hanging. Resolves every pending approval as not-approved, which routes
+   * through the same {@link RunCancelledError} path as an explicit rejection:
+   * the run ends with `RUN_FINISHED { status: "cancelled" }` and its `finally`
+   * cleanup runs. Called when the host's transport drops mid-approval (see the
+   * background worker's `dispose`), where the user can no longer answer.
+   */
+  cancelPendingApprovals(): void {
+    for (const resolve of this.pendingApprovals.values()) resolve(false);
+    this.pendingApprovals.clear();
+  }
+
   /** Await the user's verdict on a gated call. Resolves true=approve. */
   private awaitApproval(id: string): Promise<boolean> {
     return new Promise((resolve) => this.pendingApprovals.set(id, resolve));
