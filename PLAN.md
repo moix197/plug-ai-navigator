@@ -87,7 +87,8 @@ plug.mount();
 ## MVP milestones
 
 - **v0.1 — the "wow" demo (extension only).** Content script serializes the a11y tree → worker calls a free **OpenRouter** model (BYO free key, ~30s onboarding) with DOM tools → shadow-DOM widget streams the run with a **mode toggle (Manual/Auto)** and a **confirm modal before writes**. In-memory store stub; no registered actions/MCP/recipes yet. *"Open any site, paste a free key, type a command, watch it act."*
-- **v0.2 — learning + agnostic picker.** `SiteContextStore` on `chrome.storage` + selector learning + recipe replay; models.dev-driven model/provider picker; add Ollama + Gemini providers.
+- **v0.2 — learning + agnostic picker.** Richer page-context capture (fallback selector chain + semantic landmarks); auto-learned durable **selector cache** on `chrome.storage.sync` keyed by origin + landmark-scoped identity (no workflow replay yet); proper provider/model picker with live per-provider model fetch; add Ollama + Gemini providers. *Deferred to later: workflow-recipe replay + export/import (v0.4); viewport boxes/screenshots (later).*
+- **v0.25 — autonomy polish.** "YOLO" toggle: opt-in setting that lets Auto mode skip the destructive-action confirm gate (split out of v0.2 to keep the three v0.2 pillars focused).
 - **v0.3 — SDK.** `registerAction`, IndexedDB store, `<script>`/npm build; planner prefers registered actions; document per-user-key / customer-proxy patterns.
 - **v0.4 — standards parity.** MCP client to a customer-hosted endpoint, export/import context JSON, AG-UI polish.
 
