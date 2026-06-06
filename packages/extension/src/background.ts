@@ -91,7 +91,7 @@ class RunSession {
         registry: createDefaultRegistry(),
         execute: (call) => this.executeViaContent(call),
         apiKey,
-        modelId,
+        ...(modelId ? { modelId } : {}),
       },
       (event) => this.emit(event),
     );
