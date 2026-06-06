@@ -233,12 +233,12 @@ No automated tests — justified because: pure scaffolding with no behavior. Bui
 
 **Steps:**
 
-- [ ] Implement full `serialize.ts` — `TreeWalker` walk, accessible-name resolution, prune logic, 400-node cap, stable-selector generation
-- [ ] Extend `executors.ts` with `typeInElement`, `selectOption`, `navigate`, `read`; add stale-index detection
-- [ ] Update `Engine.run` to handle stale-index retry (max 2)
-- [ ] Register new tools (`read`, `navigate`, `type`, `select`) in the extension's content script tool set
-- [ ] Write unit tests against DOM fixtures for the serializer and each executor
-- [ ] Manual verification on GitHub Issues + a settings page (see Verification)
+- [x] Implement full `serialize.ts` — `TreeWalker` walk, accessible-name resolution, prune logic, 400-node cap, stable-selector generation
+- [x] Extend `executors.ts` with `typeInElement`, `selectOption`, `navigate`, `read`; add stale-index detection
+- [x] Update `Engine.run` to handle stale-index retry (max 2) — fixed deadlock: each attempt re-emits `TOOL_CALL_PENDING` so content re-serializes
+- [x] Register new tools (`read`, `navigate`, `type`, `select`) in the extension's content script tool set (thin `TOOL_DISPATCH` map)
+- [x] Write unit tests against DOM fixtures for the serializer and each executor
+- [ ] Manual verification on GitHub Issues + a settings page (see Verification) — deferred to Phase 5 (hil)
 
 **Tests:**
 
@@ -250,24 +250,24 @@ No automated tests — justified because: pure scaffolding with no behavior. Bui
 
 **Verification:**
 
-- [ ] `pnpm -r test` passes
-- [ ] On GitHub Issues page: press `Alt+Shift+P`, type "click the New Issue button" — correct button clicked without stale-index error
-- [ ] On a page with >400 interactive nodes: serializer output is capped (log node count to console in dev mode); no browser hang
-- [ ] `read` tool returns correct accessible name for a form field
-- [ ] Stale-index scenario: navigate away mid-run → engine recovers with retry or emits `RUN_ERROR` cleanly
+- [x] `pnpm -r test` passes
+- [ ] On GitHub Issues page: press `Alt+Shift+P`, type "click the New Issue button" — correct button clicked without stale-index error — deferred to Phase 5 (hil)
+- [ ] On a page with >400 interactive nodes: serializer output is capped (log node count to console in dev mode); no browser hang — deferred to Phase 5 (hil); cap enforced in TreeWalker loop, geometry pruning is a jsdom no-op so must be verified live
+- [ ] `read` tool returns correct accessible name for a form field — unit-tested; live confirm deferred to Phase 5 (hil)
+- [x] Stale-index scenario: navigate away mid-run → engine recovers with retry or emits `RUN_ERROR` cleanly — covered by engine round-trip unit test (stale→success, stale×3→RUN_ERROR); live confirm in Phase 5
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator has verified and approved this phase
-- [ ] Changes committed: `feat(dom-tools): real a11y-tree serializer — role/name/state/index, 400-node cap, stale-index recovery`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file (live-page checks deferred to Phase 5 hil)
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase (red on stale-retry deadlock → fixed → re-reviewed green)
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator has verified and approved this phase
+- [x] Changes committed: `feat(dom-tools): real a11y-tree serializer — role/name/state/index, 400-node cap, stale-index recovery`
+- [x] Phase marked complete
 
 ---
 
