@@ -92,11 +92,37 @@ returns immediately without touching any data.
 
 ### Provider table
 
-| Provider   | Status            | Constant              | Default model           |
-|------------|-------------------|-----------------------|-------------------------|
-| openrouter | Fully implemented | `DEFAULT_MODEL_ID`    | `openai/gpt-oss-120b:free` |
-| gemini     | Fully implemented | `GEMINI_DEFAULT_MODEL`| `gemini-1.5-flash`      |
-| ollama     | Stub (C07)        | —                     | —                       |
+| Provider   | Status            | Constant                  | Default model / URL            |
+|------------|-------------------|---------------------------|--------------------------------|
+| openrouter | Fully implemented | `DEFAULT_MODEL_ID`        | `openai/gpt-oss-120b:free`     |
+| gemini     | Fully implemented | `GEMINI_DEFAULT_MODEL`    | `gemini-1.5-flash`             |
+| ollama     | Fully implemented | `OLLAMA_DEFAULT_BASE_URL` | `http://localhost:11434/v1`    |
+
+### Ollama — local provider setup
+
+Ollama exposes an OpenAI-compatible REST API at `localhost:11434`. The
+extension communicates with it directly from the background service worker,
+which means the browser treats the request as a cross-origin fetch. Ollama's
+default CORS policy blocks this.
+
+**Required: set `OLLAMA_ORIGINS` before starting Ollama:**
+
+```sh
+OLLAMA_ORIGINS=chrome-extension://* ollama serve
+```
+
+Or, permanently via your shell profile / service config:
+
+```sh
+export OLLAMA_ORIGINS=chrome-extension://*
+```
+
+Without this, requests fail with a CORS error that the engine surfaces as
+`RUN_ERROR`. The options page (C08) renders this guidance alongside the Ollama
+credential input.
+
+The exported constant `OLLAMA_DEFAULT_BASE_URL = "http://localhost:11434/v1"` is
+the pre-filled default in the options page.
 
 ### getModel dispatch contract
 
@@ -106,6 +132,7 @@ import {
   createOpenRouterProvider,
   DEFAULT_MODEL_ID,
   GEMINI_DEFAULT_MODEL,
+  OLLAMA_DEFAULT_BASE_URL,
 } from "@plug-ai/core";
 
 // OpenRouter — fully implemented:
@@ -114,15 +141,23 @@ const model = getModel("openrouter", DEFAULT_MODEL_ID, apiKey);
 // Gemini — fully implemented via @ai-sdk/google:
 const geminiModel = getModel("gemini", GEMINI_DEFAULT_MODEL, geminiApiKey);
 
-// Ollama — stub until C07 lands:
-getModel("ollama", "llama3", baseURL);  // throws "not yet implemented"
+// Ollama — fully implemented via @ai-sdk/openai (OpenAI-compatible endpoint):
+const ollamaModel = getModel("ollama", "llama3.1", OLLAMA_DEFAULT_BASE_URL);
 ```
 
-The key/baseURL is passed per call and never held module-global.
+The third parameter (`credential`) carries:
+- **openrouter / gemini**: the user's API key
+- **ollama**: the base URL of the local server (default `OLLAMA_DEFAULT_BASE_URL`)
 
-`createGoogleGenerativeAI({ apiKey })` is used internally — the API key is
-passed explicitly rather than via the `GOOGLE_GENERATIVE_AI_API_KEY` env var,
-keeping credential handling consistent with the OpenRouter pattern.
+The value is passed per call and never held module-global.
+
+`createGoogleGenerativeAI({ apiKey })` is used internally for Gemini — the API
+key is passed explicitly rather than via the `GOOGLE_GENERATIVE_AI_API_KEY` env
+var, keeping credential handling consistent with the OpenRouter pattern.
+
+`createOpenAI({ baseURL, apiKey: "ollama" })` is used for Ollama — the `apiKey`
+field is required by the SDK but ignored by the Ollama server. The `baseURL`
+must end with `/v1` (Ollama's OpenAI-compatible route prefix).
 
 ## Tool interface & registry
 

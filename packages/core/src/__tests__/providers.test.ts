@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { getModel, DEFAULT_MODEL_ID, GEMINI_DEFAULT_MODEL } from "../providers.js";
+import { getModel, DEFAULT_MODEL_ID, GEMINI_DEFAULT_MODEL, OLLAMA_DEFAULT_BASE_URL } from "../providers.js";
 
 // Stub the OpenRouter SDK so the test has no network dependency.
 vi.mock("@openrouter/ai-sdk-provider", () => ({
@@ -12,6 +12,13 @@ vi.mock("@openrouter/ai-sdk-provider", () => ({
 vi.mock("@ai-sdk/google", () => ({
   createGoogleGenerativeAI: vi.fn(() => ({
     chat: vi.fn((modelId: string) => ({ _provider: "gemini", modelId, doStream: vi.fn() })),
+  })),
+}));
+
+// Stub @ai-sdk/openai so the Ollama test has no network dependency.
+vi.mock("@ai-sdk/openai", () => ({
+  createOpenAI: vi.fn(() => ({
+    chat: vi.fn((modelId: string) => ({ _provider: "ollama", modelId, doStream: vi.fn() })),
   })),
 }));
 
@@ -47,9 +54,22 @@ describe("getModel", () => {
     expect(model.modelId).toBe("gemini-1.5-pro");
   });
 
-  it('throws "not yet implemented" for ollama', () => {
-    expect(() => getModel("ollama", "llama3", "http://localhost:11434")).toThrow(
-      "not yet implemented",
-    );
+  it('resolves an ollama model without throwing', () => {
+    const model = getModel("ollama", "llama3.1", OLLAMA_DEFAULT_BASE_URL);
+    expect(model).toBeDefined();
+  });
+
+  it('returns a LanguageModel duck-type (has doStream) for ollama', () => {
+    const model = getModel("ollama", "llama3.1", OLLAMA_DEFAULT_BASE_URL) as {
+      doStream: unknown;
+    };
+    expect(typeof model.doStream).toBe("function");
+  });
+
+  it('returns an object keyed on the requested modelId for ollama', () => {
+    const model = getModel("ollama", "llama3.1", OLLAMA_DEFAULT_BASE_URL) as {
+      modelId: string;
+    };
+    expect(model.modelId).toBe("llama3.1");
   });
 });

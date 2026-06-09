@@ -5,14 +5,28 @@ import {
 import type { LanguageModel } from "ai";
 import type { ProviderId } from "@plug-ai/shared";
 import { getGeminiModel } from "./providers/gemini.js";
+import { getOllamaModel, OLLAMA_DEFAULT_BASE_URL } from "./providers/ollama.js";
 
 export type { ProviderId };
+export { OLLAMA_DEFAULT_BASE_URL };
 
 /** Default model: a free, tool-capable OpenRouter model. */
 export const DEFAULT_MODEL_ID = "openai/gpt-oss-120b:free";
 
 /** Default Gemini model: tool-capable, low-cost. */
 export const GEMINI_DEFAULT_MODEL = "gemini-1.5-flash";
+
+/**
+ * Per-provider credential types.
+ *
+ * - openrouter: API key string
+ * - gemini: API key string
+ * - ollama: base URL string (e.g. "http://localhost:11434/v1"); no API key
+ */
+export type ProviderCredentials =
+  | { provider: "openrouter"; apiKey: string }
+  | { provider: "gemini"; apiKey: string }
+  | { provider: "ollama"; baseURL: string };
 
 /**
  * Build an OpenRouter provider bound to a user API key.
@@ -25,25 +39,29 @@ export function createOpenRouterProvider(apiKey: string): OpenRouterProvider {
 }
 
 /**
- * Resolve a concrete `LanguageModel` for the given provider/model/key.
+ * Resolve a concrete `LanguageModel` for the given provider/model/credential.
+ *
+ * The `credential` parameter carries the provider-specific secret:
+ * - openrouter / gemini: the user's API key
+ * - ollama: the base URL (e.g. `http://localhost:11434/v1`); no API key needed
  *
  * OpenRouter: fully implemented.
  * Gemini: fully implemented via @ai-sdk/google.
- * Ollama: stub — throws "not yet implemented" until C07 lands.
+ * Ollama: fully implemented via @ai-sdk/openai (OpenAI-compatible endpoint).
  */
 export function getModel(
   providerId: ProviderId,
   modelId: string,
-  apiKey: string,
+  credential: string,
 ): LanguageModel {
   if (providerId === "openrouter") {
-    return createOpenRouterProvider(apiKey).chat(modelId);
+    return createOpenRouterProvider(credential).chat(modelId);
   }
   if (providerId === "gemini") {
-    return getGeminiModel(apiKey, modelId);
+    return getGeminiModel(credential, modelId);
   }
   if (providerId === "ollama") {
-    throw new Error("not yet implemented");
+    return getOllamaModel(credential, modelId);
   }
   // Exhaustive guard — TypeScript ensures this is unreachable.
   const _exhaustive: never = providerId;

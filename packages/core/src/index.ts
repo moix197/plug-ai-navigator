@@ -21,8 +21,9 @@ export {
   getModel,
   DEFAULT_MODEL_ID,
   GEMINI_DEFAULT_MODEL,
+  OLLAMA_DEFAULT_BASE_URL,
 } from "./providers.js";
-export type { ProviderId } from "./providers.js";
+export type { ProviderId, ProviderCredentials } from "./providers.js";
 export type { ProviderConfig } from "@plug-ai/shared";
 
 export { agui } from "./agui.js";

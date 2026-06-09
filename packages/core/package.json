@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.80",
+    "@ai-sdk/openai": "^3.0.0",
     "@openrouter/ai-sdk-provider": "^2.9.0",
     "@plug-ai/shared": "workspace:*",
     "ai": "^6.0.0",
