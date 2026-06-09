@@ -28,6 +28,12 @@ let widget: WidgetHandle | undefined;
 let port: chrome.runtime.Port | undefined;
 /** Remembered for the page session so re-opening the widget keeps the mode. */
 let lastMode: RunMode = "manual";
+/**
+ * Tool-calling capability of the chosen model, when the background worker has
+ * resolved it. `undefined` means "unknown — assume capable"; the run forwards
+ * it on `RUN_REQUEST` so the engine can warn + halt up front for `false`.
+ */
+let supportsTools: boolean | undefined;
 
 /** Background relays the rebindable command (chrome://extensions/shortcuts). */
 chrome.runtime.onMessage.addListener((msg: { type?: string }) => {
@@ -47,7 +53,15 @@ function toggleWidget(): void {
   widget = mountWidget({
     mode: lastMode,
     onSubmit: (goal, mode) =>
-      sendRequest(runPort, { type: "RUN_REQUEST", goal, mode }),
+      // `supportsTools` is resolved by the background worker from the chosen
+      // model's `ModelInfo`; the content script forwards it when present and
+      // otherwise omits it (background assumes capable).
+      sendRequest(runPort, {
+        type: "RUN_REQUEST",
+        goal,
+        mode,
+        ...(supportsTools !== undefined ? { supportsTools } : {}),
+      }),
     onOpenOptions: () => chrome.runtime.openOptionsPage(),
     onApprove: (id) => sendRequest(runPort, { type: "APPROVE_TOOL_CALL", id }),
     onReject: (id) => sendRequest(runPort, { type: "REJECT_TOOL_CALL", id }),

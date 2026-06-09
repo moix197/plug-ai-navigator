@@ -421,6 +421,111 @@ describe("Engine.run", () => {
     expect(err).toMatchObject({ error: expect.stringContaining("stale") });
   });
 
+  it("supportsTools:false short-circuits with TOOL_CAPABILITY_WARNING + RUN_FINISHED(cancelled), no LLM call", async () => {
+    const events: AgUiEvent[] = [];
+    const streamTextFn = vi.fn(fakeStreamText()) as unknown as typeof streamText;
+
+    await new Engine().run(
+      {
+        goal: "click",
+        mode: "auto",
+        nodes: NODES,
+        registry: createDefaultRegistry(),
+        execute: async () => ({ ok: true }),
+        apiKey: "k",
+        supportsTools: false,
+        streamTextFn,
+      },
+      collect(events),
+    );
+
+    expect(events.map((e) => e.type)).toEqual([
+      "RUN_STARTED",
+      "TOOL_CAPABILITY_WARNING",
+      "RUN_FINISHED",
+    ]);
+    const finished = events.find((e) => e.type === "RUN_FINISHED");
+    expect(finished).toMatchObject({ status: "cancelled" });
+    // The model is never called.
+    expect(streamTextFn).not.toHaveBeenCalled();
+  });
+
+  it("provider error matching 'tool not supported' → TOOL_CAPABILITY_WARNING + RUN_ERROR", async () => {
+    const events: AgUiEvent[] = [];
+    const erroring = (() => ({
+      fullStream: (async function* () {
+        yield {
+          type: "error",
+          error: new Error("This model does not support tool use"),
+        } as never;
+      })(),
+    })) as unknown as typeof streamText;
+
+    await new Engine().run(
+      {
+        goal: "go",
+        mode: "auto",
+        nodes: NODES,
+        registry: createDefaultRegistry(),
+        execute: async () => ({ ok: true }),
+        apiKey: "k",
+        streamTextFn: erroring,
+      },
+      collect(events),
+    );
+
+    expect(events.map((e) => e.type)).toEqual([
+      "RUN_STARTED",
+      "TOOL_CAPABILITY_WARNING",
+      "RUN_ERROR",
+    ]);
+    const err = events.find((e) => e.type === "RUN_ERROR");
+    expect(err).toMatchObject({ error: "This model does not support tool use" });
+  });
+
+  it("tool error thrown during the FIRST tool step → warning + RUN_ERROR, stream drains, no pending promise", async () => {
+    const events: AgUiEvent[] = [];
+    // streamText whose first tool step throws a tool-related error, mirroring a
+    // model that accepts the prompt but rejects tool invocation. The generator
+    // returns after the throw, so the stream drains to completion.
+    const throwingOnFirstTool = ((opts: Parameters<typeof streamText>[0]) => {
+      const tools = (opts as unknown as { tools: { click: { execute: Function } } })
+        .tools;
+      async function* gen() {
+        yield { type: "text-delta", id: "1", text: "Clicking" } as never;
+        await tools.click.execute({ index: 0 }, { toolCallId: "call-1" });
+      }
+      return { fullStream: gen() } as unknown as ReturnType<typeof streamText>;
+    }) as typeof streamText;
+
+    await runWithDeadlockGuard(
+      new Engine().run(
+        {
+          goal: "click",
+          mode: "auto",
+          nodes: NODES,
+          registry: createDefaultRegistry(),
+          // The first (and only) tool execution rejects with a tool error.
+          execute: async () => {
+            throw new Error("Function calling is not supported by this tool");
+          },
+          apiKey: "k",
+          streamTextFn: throwingOnFirstTool,
+        },
+        collect(events),
+      ),
+    );
+
+    // Both events emitted, run halted gracefully (no hang — guard would reject).
+    expect(events.map((e) => e.type)).toEqual([
+      "RUN_STARTED",
+      "TEXT_MESSAGE",
+      "TOOL_CALL_CONFIRMED",
+      "TOOL_CAPABILITY_WARNING",
+      "RUN_ERROR",
+    ]);
+  });
+
   it("emits RUN_ERROR when the stream errors", async () => {
     const events: AgUiEvent[] = [];
     const erroring = (() => ({

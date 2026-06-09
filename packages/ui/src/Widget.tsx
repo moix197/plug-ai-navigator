@@ -73,11 +73,17 @@ export function Widget(props: WidgetProps): preact.JSX.Element {
         </button>
       </form>
       <ul style={LOG_STYLE}>
-        {props.events.map((event, i) => (
-          <li key={i} style={{ marginBottom: "2px" }}>
-            {renderEvent(event)}
-          </li>
-        ))}
+        {props.events.map((event, i) =>
+          event.type === "TOOL_CAPABILITY_WARNING" ? (
+            <li key={i} style={WARNING_CARD_STYLE}>
+              {event.message}
+            </li>
+          ) : (
+            <li key={i} style={{ marginBottom: "2px" }}>
+              {renderEvent(event)}
+            </li>
+          ),
+        )}
       </ul>
       {pending.map((p) => (
         <ActionCard
@@ -220,6 +226,9 @@ function renderEvent(event: AgUiEvent): string {
       return "✗ rejected";
     case "TOOL_CALL_RESULT":
       return event.result.ok ? "✓ done" : `✗ ${event.result.error ?? "failed"}`;
+    case "TOOL_CAPABILITY_WARNING":
+      // Rendered as a distinct yellow card above; this keeps the switch total.
+      return `⚠ ${event.message}`;
     case "RUN_FINISHED":
       return event.status === "cancelled" ? "● Cancelled" : "● Finished";
     case "RUN_ERROR":
@@ -305,6 +314,15 @@ const CARD_STYLE = {
   background: "#252525",
   border: "1px solid #4f7cff",
   borderRadius: "6px",
+} as const;
+
+const WARNING_CARD_STYLE = {
+  margin: "4px 0",
+  padding: "8px",
+  background: "#3a2f00",
+  border: "1px solid #d4a017",
+  borderRadius: "6px",
+  color: "#ffd966",
 } as const;
 
 const MODAL_OVERLAY_STYLE = {

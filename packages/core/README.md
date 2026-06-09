@@ -20,7 +20,7 @@ await new Engine().run(
     registry: createDefaultRegistry(),
     execute: (call) => runToolAgainstDom(call), // Promise<ToolResult>
     apiKey,                      // OpenRouter key — supplied per run
-    // optional: providerId, modelId, maxSteps, streamTextFn (test injection)
+    // optional: providerId, modelId, maxSteps, supportsTools, streamTextFn (test injection)
   },
   (event) => render(event),      // AG-UI EventSink
 );
@@ -35,6 +35,24 @@ Tool execution is **not** performed by the engine. Each tool's `execute` emits
 `TOOL_CALL_PENDING`, calls the caller-supplied `execute` delegate, then emits
 `TOOL_CALL_RESULT`. This lets the DOM-touching work happen in the content
 script while the engine runs in the background worker.
+
+### Tool-capability warning (`supportsTools`)
+
+`RunConfig` takes an optional `supportsTools?: boolean`. The background worker
+resolves it from the chosen model's `ModelInfo`; a free-text model id (capability
+unknown) leaves it `undefined`.
+
+- `supportsTools: false` — the engine short-circuits **before any LLM call**,
+  emitting `TOOL_CAPABILITY_WARNING` then `RUN_FINISHED { status: "cancelled" }`.
+- `undefined` / `true` — the run proceeds. If the provider still rejects tool use
+  mid-run, the engine catches it: any error whose message contains `"tool"`,
+  `"function call"`, or `"not supported"` (a conservative substring match) emits
+  `TOOL_CAPABILITY_WARNING` before the normal `RUN_ERROR`. A false positive yields
+  a harmless spurious warning; a miss falls through to `RUN_ERROR` — either is
+  preferable to a silent hang.
+
+The warning message is fixed:
+`"This model does not support tool calling. Choose a tool-capable model in Options."`
 
 ## Providers
 

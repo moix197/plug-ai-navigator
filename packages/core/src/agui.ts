@@ -27,6 +27,10 @@ export const agui = {
     id,
     result,
   }),
+  toolCapabilityWarning: (message: string): AgUiEvent => ({
+    type: "TOOL_CAPABILITY_WARNING",
+    message,
+  }),
   runFinished: (status?: "completed" | "cancelled"): AgUiEvent =>
     status ? { type: "RUN_FINISHED", status } : { type: "RUN_FINISHED" },
   runError: (error: string): AgUiEvent => ({ type: "RUN_ERROR", error }),

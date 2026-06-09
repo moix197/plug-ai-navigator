@@ -29,10 +29,24 @@ export interface RunConfig {
   mode: RunMode;
   providerId?: ProviderId;
   modelId?: string;
+  /**
+   * Whether the chosen model supports tool calling, when known. `false`
+   * short-circuits the run with a {@link TOOL_CAPABILITY_WARNING} before any
+   * LLM call; `undefined`/`true` proceeds normally (a provider that rejects
+   * tool use mid-run is still caught in {@link Engine.drainStream}).
+   */
+  supportsTools?: boolean;
   /** Injected for tests; defaults to the real AI SDK `streamText`. */
   streamTextFn?: typeof streamText;
   maxSteps?: number;
 }
+
+/**
+ * Warning shown when the chosen model can't do tool calling. Matches the
+ * widget's Options-page guidance copy.
+ */
+const TOOL_CAPABILITY_MESSAGE =
+  "This model does not support tool calling. Choose a tool-capable model in Options.";
 
 /** Cap on tool-use turns; a safety net against runaway loops. */
 const DEFAULT_MAX_STEPS = 8;
@@ -79,6 +93,12 @@ export class Engine {
 
   async run(config: RunConfig, onEvent: EventSink): Promise<void> {
     onEvent(agui.runStarted(config.goal));
+    // Known-incapable model: warn and stop cleanly before any LLM call.
+    if (config.supportsTools === false) {
+      onEvent(agui.toolCapabilityWarning(TOOL_CAPABILITY_MESSAGE));
+      onEvent(agui.runFinished("cancelled"));
+      return;
+    }
     try {
       const result = this.startStream(config, onEvent);
       await this.drainStream(result.fullStream, onEvent);
@@ -87,6 +107,13 @@ export class Engine {
       if (error instanceof RunCancelledError) {
         onEvent(agui.runFinished("cancelled"));
       } else {
+        // A provider error that reads like a tool-capability rejection gets a
+        // dedicated warning before the generic RUN_ERROR. The engine's own
+        // StaleRetryError is excluded: its message mentions "Tool" but is an
+        // internal stale-element failure, not a capability signal.
+        if (!(error instanceof StaleRetryError) && isToolCapabilityError(error)) {
+          onEvent(agui.toolCapabilityWarning(TOOL_CAPABILITY_MESSAGE));
+        }
         onEvent(agui.runError(toMessage(error)));
       }
     } finally {
@@ -320,4 +347,20 @@ function sanitize(text: string): string {
 /** Narrow an unknown thrown value to a message string. */
 function toMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Conservative heuristic: does this provider error read like a tool-calling
+ * rejection? Providers word these differently, so we substring-match the few
+ * signals they share — "tool", "function call", or "not supported". A false
+ * positive yields a spurious (but harmless) warning; a miss simply falls through
+ * to the normal RUN_ERROR path. Preferring either over a silent hang.
+ */
+function isToolCapabilityError(error: unknown): boolean {
+  const message = toMessage(error).toLowerCase();
+  return (
+    message.includes("tool") ||
+    message.includes("function call") ||
+    message.includes("not supported")
+  );
 }

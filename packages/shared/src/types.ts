@@ -90,6 +90,13 @@ export type AgUiEvent =
   | { type: "TOOL_CALL_CONFIRMED"; call: ToolCall }
   | { type: "TOOL_CALL_REJECTED"; id: string }
   | { type: "TOOL_CALL_RESULT"; id: string; result: ToolResult }
+  /**
+   * The chosen model cannot do tool calling. Emitted before the run halts —
+   * either short-circuited up front (provider config flagged it incapable) or
+   * after the provider rejected a tool-use turn. The widget renders it as a
+   * warning pointing the user at the Options page.
+   */
+  | { type: "TOOL_CAPABILITY_WARNING"; message: string }
   | { type: "RUN_FINISHED"; status?: "completed" | "cancelled" }
   | { type: "RUN_ERROR"; error: string };
 
@@ -122,7 +129,17 @@ export interface ProviderConfig {
 
 /** Discriminator for messages sent content-script → background over the port. */
 export type RunRequest =
-  | { type: "RUN_REQUEST"; goal: string; mode: RunMode }
+  | {
+      type: "RUN_REQUEST";
+      goal: string;
+      mode: RunMode;
+      /**
+       * Whether the chosen model supports tool calling, when known. The
+       * background worker resolves it from `ModelInfo`; absent means "assume
+       * capable" (e.g. a free-text model id).
+       */
+      supportsTools?: boolean;
+    }
   | { type: "TOOL_RESULT"; id: string; result: ToolResult }
   | { type: "APPROVE_TOOL_CALL"; id: string }
   | { type: "REJECT_TOOL_CALL"; id: string };
