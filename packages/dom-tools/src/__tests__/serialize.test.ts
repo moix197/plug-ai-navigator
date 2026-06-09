@@ -5,6 +5,7 @@ import {
   computeRole,
   buildSelector,
   buildSelectorChain,
+  resolveLandmark,
 } from "../serialize.js";
 
 beforeEach(() => {
@@ -106,6 +107,87 @@ describe("serializeA11yTree", () => {
         document.getElementById("go"),
       );
     }
+  });
+});
+
+describe("resolveLandmark", () => {
+  const landmarkOf = (id: string) =>
+    resolveLandmark(document.getElementById(id)!);
+
+  it("labels a named form landmark as 'form: <name>'", () => {
+    document.body.innerHTML = `
+      <form aria-label="Login">
+        <button id="submit">Submit</button>
+      </form>`;
+    expect(landmarkOf("submit")).toBe("form: Login");
+  });
+
+  it("labels a bare <main> as 'main' (no accessible name)", () => {
+    document.body.innerHTML = `
+      <main><button id="go">Go</button></main>`;
+    expect(landmarkOf("go")).toBe("main");
+  });
+
+  it("omits the landmark field for a node with no landmark ancestor", () => {
+    document.body.innerHTML = `<div><button id="bare">Bare</button></div>`;
+    expect(landmarkOf("bare")).toBeUndefined();
+  });
+
+  it("resolves to the innermost of nested landmarks (nav inside main)", () => {
+    document.body.innerHTML = `
+      <main>
+        <nav aria-label="Primary">
+          <a href="#" id="inner">Home</a>
+        </nav>
+      </main>`;
+    expect(landmarkOf("inner")).toBe("nav: Primary");
+  });
+
+  it("treats an unnamed <section> as NOT a landmark, a named one as a region", () => {
+    document.body.innerHTML = `
+      <section><button id="unnamed">U</button></section>
+      <section aria-label="Details"><button id="named">N</button></section>`;
+    expect(landmarkOf("unnamed")).toBeUndefined();
+    expect(landmarkOf("named")).toBe("region: Details");
+  });
+
+  it("labels a heading-ancestor anchor as 'heading: <name>'", () => {
+    // A control nested inside a heading reports that heading as its landmark.
+    document.body.innerHTML = `
+      <h2><button id="anchor">Settings</button></h2>`;
+    expect(landmarkOf("anchor")).toBe("heading: Settings");
+  });
+
+  it("has no landmark when a heading is a sibling, not an ancestor", () => {
+    document.body.innerHTML = `
+      <div>
+        <h2>Settings</h2>
+        <button id="sib">Save</button>
+      </div>`;
+    expect(landmarkOf("sib")).toBeUndefined();
+  });
+
+  it("gives same-named elements in different landmarks distinct labels (cache-key collision safety)", () => {
+    document.body.innerHTML = `
+      <nav aria-label="Primary"><a href="#" id="p">Settings</a></nav>
+      <nav aria-label="Footer"><a href="#" id="f">Settings</a></nav>`;
+    const primary = landmarkOf("p");
+    const footer = landmarkOf("f");
+    expect(primary).toBe("nav: Primary");
+    expect(footer).toBe("nav: Footer");
+    expect(primary).not.toBe(footer);
+  });
+});
+
+describe("serializeA11yTree landmark field", () => {
+  it("sets landmark on nodes inside a recognized landmark, omits it otherwise", () => {
+    document.body.innerHTML = `
+      <form aria-label="Login"><button id="in">In</button></form>
+      <div><button id="out">Out</button></div>`;
+    const nodes = serializeA11yTree();
+    const byId = (sel: string) => nodes.find((n) => n.selectors.includes(sel));
+    expect(byId("#in")?.landmark).toBe("form: Login");
+    expect(byId("#out")?.landmark).toBeUndefined();
   });
 });
 

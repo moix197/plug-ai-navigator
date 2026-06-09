@@ -1,11 +1,19 @@
 import type { AccessibilityNode, ToolResult } from "@plug-ai/shared";
+import {
+  computeRole,
+  landmarkLabel,
+  resolveAccessibleName,
+} from "./serialize.js";
 
 /**
  * Resolve a node index to its live DOM element.
  *
  * Distinguishes two failure modes: an unknown index (a model mistake) versus a
- * selector that no longer matches (the page changed since serialization). The
- * latter is reported as `stale` so the Engine can re-serialize and retry.
+ * selector that no longer matches (the page changed since serialization). When
+ * every selector in the chain is stale, a last-resort landmark-scoped query is
+ * attempted (find the node's landmark element, then match role + accessible
+ * name within it) before the node is finally reported as `stale` so the Engine
+ * can re-serialize and retry.
  */
 function resolveElement(
   index: number,
@@ -13,7 +21,7 @@ function resolveElement(
 ): { element: Element } | ToolResult {
   const node = nodes.find((n) => n.index === index);
   if (!node) return { ok: false, error: `No node with index ${index}` };
-  const element = resolveSelectors(node.selectors);
+  const element = resolveSelectors(node.selectors) ?? recoverInLandmark(node);
   if (!element) {
     return {
       ok: false,
@@ -22,6 +30,35 @@ function resolveElement(
     };
   }
   return { element };
+}
+
+/**
+ * Last-resort recovery when every selector in the chain is stale: locate the
+ * node's landmark element in the live DOM, then find a descendant whose role +
+ * accessible name match the serialized node. Returns null when the node has no
+ * landmark or no descendant matches — the caller then reports the node stale.
+ */
+function recoverInLandmark(node: AccessibilityNode): Element | null {
+  if (!node.landmark) return null;
+  const scope = findLandmarkElement(node.landmark);
+  if (!scope) return null;
+  for (const candidate of scope.querySelectorAll("*")) {
+    if (
+      computeRole(candidate) === node.role &&
+      resolveAccessibleName(candidate) === node.name
+    ) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/** Find the live landmark element whose own landmark label is `landmark`. */
+function findLandmarkElement(landmark: string): Element | null {
+  for (const candidate of document.body.querySelectorAll("*")) {
+    if (landmarkLabel(candidate) === landmark) return candidate;
+  }
+  return null;
 }
 
 /**

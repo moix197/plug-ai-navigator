@@ -29,6 +29,14 @@ export interface AccessibilityNode {
   value?: string;
   /** ARIA/native state flags relevant to interaction. Omitted when all false. */
   state?: NodeState;
+  /**
+   * Short human-readable label for the nearest landmark/region ancestor, e.g.
+   * `"main"`, `"nav: Site navigation"`, `"form: Login"`, `"heading: Settings"`.
+   * Two uses: model disambiguation between same-named elements, and last-resort
+   * landmark-scoped selector recovery. Omitted when the node has no landmark
+   * ancestor.
+   */
+  landmark?: string;
 }
 
 /** Interaction-relevant state flags for a node. */

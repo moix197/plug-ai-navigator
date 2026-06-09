@@ -79,6 +79,76 @@ describe("selector fallback chain", () => {
   });
 });
 
+describe("landmark-scoped recovery", () => {
+  it("recovers via landmark + role + name when every selector is stale", () => {
+    document.body.innerHTML = `
+      <form aria-label="Login">
+        <button id="submit">Submit</button>
+      </form>`;
+    // Selectors point at a stale id; landmark + role + name still locate it.
+    const nodes: AccessibilityNode[] = [
+      {
+        index: 0,
+        role: "button",
+        name: "Submit",
+        selectors: ["#stale"],
+        landmark: "form: Login",
+      },
+    ];
+    const handler = vi.fn();
+    document.querySelector("#submit")!.addEventListener("click", handler);
+
+    const result = clickElement(0, nodes);
+    expect(result).toEqual({ ok: true });
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("disambiguates same-named elements by their landmark", () => {
+    document.body.innerHTML = `
+      <nav aria-label="Primary"><a href="#" id="p">Settings</a></nav>
+      <nav aria-label="Footer"><a href="#" id="f">Settings</a></nav>`;
+    const nodes: AccessibilityNode[] = [
+      {
+        index: 0,
+        role: "link",
+        name: "Settings",
+        selectors: ["#gone"],
+        landmark: "nav: Footer",
+      },
+    ];
+    const onFooter = vi.fn();
+    const onPrimary = vi.fn();
+    document.querySelector("#f")!.addEventListener("click", onFooter);
+    document.querySelector("#p")!.addEventListener("click", onPrimary);
+
+    expect(clickElement(0, nodes)).toEqual({ ok: true });
+    expect(onFooter).toHaveBeenCalledOnce();
+    expect(onPrimary).not.toHaveBeenCalled();
+  });
+
+  it("returns stale when landmark recovery also fails (no match in landmark)", () => {
+    document.body.innerHTML = `<main><button id="other">Other</button></main>`;
+    const nodes: AccessibilityNode[] = [
+      {
+        index: 0,
+        role: "button",
+        name: "Missing",
+        selectors: ["#gone"],
+        landmark: "main",
+      },
+    ];
+    expect(clickElement(0, nodes)).toMatchObject({ ok: false, stale: true });
+  });
+
+  it("returns stale when the node has no landmark and selectors are dead", () => {
+    document.body.innerHTML = "";
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Go", selectors: ["#gone"] },
+    ];
+    expect(clickElement(0, nodes)).toMatchObject({ ok: false, stale: true });
+  });
+});
+
 describe("typeInElement", () => {
   it("sets the value and dispatches input + change", () => {
     const input = document.querySelector("#name") as HTMLInputElement;

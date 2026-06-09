@@ -20,6 +20,7 @@ back to a DOM element by trying each entry of `selectors` in order.
 | `selectors` | `string[]`  | Ordered fallback chain of CSS selectors for the same element, best first (see below).    |
 | `value?`    | `string`    | Current value of a form control (input/textarea/select), when present.                   |
 | `state?`    | `NodeState` | Interaction-relevant ARIA/native state flags (`disabled`/`checked`/`expanded`); omitted when all false. |
+| `landmark?` | `string`    | Short label for the nearest landmark/region ancestor (`"main"`, `"form: Login"`, `"nav: Footer"`, `"heading: Settings"`); omitted when none. See below. |
 
 ### `selectors` — fallback chain
 
@@ -29,6 +30,18 @@ still matches; the node is treated as stale only when **every** candidate fails
 (including an empty chain). This means a single broken selector no longer kills
 a run. The chain is built by `buildSelectorChain` in `@plug-ai/dom-tools` (see
 that package's README for the candidate priority order).
+
+### `landmark` — semantic region
+
+`landmark` names the **innermost** landmark/region ancestor of the node as a
+short string (`"main"`, `"form: Login"`, `"nav: Footer"`, `"heading: Settings"`),
+omitted when the node has no landmark ancestor. It serves two purposes:
+disambiguating same-named controls in different regions for the model, and a
+last-resort landmark-scoped selector recovery in the executor. Crucially, two
+same-named controls in different landmarks get distinct strings, keeping the
+per-site selector-cache key (`landmark::role::name`) collision-safe. Computed by
+`resolveLandmark` in `@plug-ai/dom-tools` (see that package's README for the
+recognized landmark set).
 
 ## Other contracts
 

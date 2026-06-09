@@ -491,4 +491,23 @@ describe("buildSystemPrompt outline", () => {
     expect(prompt).not.toContain('[role="button"][aria-label="Submit"]');
     expect(prompt).not.toContain("nth-of-type");
   });
+
+  it("appends a landmark annotation when the node has one, and nothing when absent", async () => {
+    const nodes: AccessibilityNode[] = [
+      {
+        index: 0,
+        role: "button",
+        name: "Submit",
+        selectors: ["#submit"],
+        landmark: "form: Login",
+      },
+      { index: 1, role: "button", name: "Cancel", selectors: ["#cancel"] },
+    ];
+    const prompt = await captureSystemPrompt(nodes);
+
+    expect(prompt).toContain('[0] button "Submit" selector="#submit" (form: Login)');
+    // A node without a landmark gets no annotation.
+    expect(prompt).toContain('[1] button "Cancel" selector="#cancel"');
+    expect(prompt).not.toContain('"Cancel" selector="#cancel" (');
+  });
 });

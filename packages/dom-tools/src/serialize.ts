@@ -104,6 +104,8 @@ function describeNode(
   if (value !== undefined) node.value = value;
   const state = computeState(el);
   if (state) node.state = state;
+  const landmark = resolveLandmark(el);
+  if (landmark !== undefined) node.landmark = landmark;
   return node;
 }
 
@@ -180,6 +182,132 @@ function visibleText(el: Element): string {
       : (el.textContent ?? "");
   return text.replace(/\s+/g, " ").trim();
 }
+
+/**
+ * Explicit `role` values that mark an element as a landmark/region. A node's
+ * `landmark` field names the nearest ancestor matching one of these (or an
+ * implicit-landmark tag, or a named section/article, or a heading anchor).
+ */
+const LANDMARK_ROLES = new Set([
+  "main",
+  "navigation",
+  "banner",
+  "contentinfo",
+  "complementary",
+  "search",
+  "form",
+  "region",
+]);
+
+/** Implicit landmark role for a tag, mirroring the HTML-AAM mapping. */
+const IMPLICIT_LANDMARK_ROLE: Record<string, string> = {
+  MAIN: "main",
+  NAV: "navigation",
+  HEADER: "banner",
+  FOOTER: "contentinfo",
+  ASIDE: "complementary",
+  FORM: "form",
+};
+
+/** Heading tags used as section anchors when no enclosing landmark applies. */
+const HEADING_TAGS = new Set(["H1", "H2", "H3", "H4", "H5", "H6"]);
+
+/**
+ * Short human-readable label for the nearest landmark/region ancestor of `el`,
+ * or `undefined` when none applies. Walks ancestors (stopping at `<body>`) and
+ * returns the INNERMOST match, so a node inside `<nav>` within `<main>` reports
+ * the `<nav>`.
+ *
+ * Recognized landmarks: an explicit landmark `role`; the implicit-landmark tags
+ * `<main>`/`<nav>`/`<header>`/`<footer>`/`<aside>`/`<form>`; a `<section>` or
+ * `<article>` that carries an accessible name (per ARIA, an unnamed section is
+ * not a region); and `<h1>`–`<h6>` headings used as section anchors.
+ *
+ * @example
+ * // button inside <form aria-label="Login">  -> "form: Login"
+ * // button inside <main>                      -> "main"
+ * // link inside <nav aria-label="Footer">     -> "nav: Footer"
+ * // heading <h2>Settings</h2> as nearest anchor -> "heading: Settings"
+ */
+export function resolveLandmark(el: Element): string | undefined {
+  for (
+    let current = el.parentElement;
+    current !== null && current !== document.body;
+    current = current.parentElement
+  ) {
+    const label = landmarkLabel(current);
+    if (label !== undefined) return label;
+  }
+  return undefined;
+}
+
+/**
+ * Landmark label for a single element if it is itself a landmark, else
+ * `undefined`. Unlike {@link resolveLandmark} (which walks ancestors), this
+ * classifies the element passed in — used to locate the live landmark element
+ * for landmark-scoped selector recovery.
+ */
+export function landmarkLabel(el: Element): string | undefined {
+  const role = explicitLandmarkRole(el) ?? implicitLandmarkRole(el);
+  if (role) return formatLandmark(role, landmarkName(el));
+  if (HEADING_TAGS.has(el.tagName)) {
+    // A heading's name is its visible text — its sole purpose is to label.
+    const name = resolveAccessibleName(el);
+    return name ? `heading: ${name}` : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Accessible name of a landmark container, limited to the explicit naming
+ * attributes (`aria-label` → `aria-labelledby`). Unlike
+ * {@link resolveAccessibleName}, it never folds in descendant text: per ARIA a
+ * region/landmark is named only by an explicit label, and inheriting child text
+ * would mislabel a bare `<main>` by the text of the controls inside it.
+ */
+function landmarkName(el: Element): string {
+  const ariaLabel = el.getAttribute("aria-label");
+  if (ariaLabel) return ariaLabel.trim();
+  return resolveLabelledBy(el);
+}
+
+/** Explicit landmark role from the `role` attribute, when recognized. */
+function explicitLandmarkRole(el: Element): string | undefined {
+  const role = el.getAttribute("role");
+  return role && LANDMARK_ROLES.has(role) ? role : undefined;
+}
+
+/**
+ * Implicit landmark role for `el`'s tag. `<section>`/`<article>` only count as
+ * landmarks (role `region`) when they carry an explicit accessible name.
+ */
+function implicitLandmarkRole(el: Element): string | undefined {
+  const mapped = IMPLICIT_LANDMARK_ROLE[el.tagName];
+  if (mapped) return mapped;
+  if ((el.tagName === "SECTION" || el.tagName === "ARTICLE") && landmarkName(el)) {
+    return "region";
+  }
+  return undefined;
+}
+
+/**
+ * Compact landmark string: the short tag-style prefix for the role plus the
+ * accessible name when present (`"form: Login"`), else the bare prefix
+ * (`"main"`). Distinct names in distinct landmarks yield distinct strings, which
+ * keeps the C03 cache key (`landmark::role::name`) collision-safe.
+ */
+function formatLandmark(role: string, name: string): string {
+  const prefix = LANDMARK_PREFIX[role] ?? role;
+  return name ? `${prefix}: ${name}` : prefix;
+}
+
+/** Short, human-friendly prefix per landmark role for the outline annotation. */
+const LANDMARK_PREFIX: Record<string, string> = {
+  navigation: "nav",
+  banner: "header",
+  contentinfo: "footer",
+  complementary: "aside",
+};
 
 /** Explicit `role` attribute, else the tag's implicit role, else the tag name. */
 export function computeRole(el: Element): string {

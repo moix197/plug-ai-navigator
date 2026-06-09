@@ -57,8 +57,38 @@ interface AccessibilityNode {
     checked?: boolean;  // checkbox/radio or aria-checked
     expanded?: boolean; // aria-expanded
   };
+  landmark?: string;    // nearest landmark/region ancestor label (see below)
 }
 ```
+
+### Semantic landmark
+
+`landmark` names the **innermost** landmark/region ancestor of the node as a
+short, human-readable string — e.g. `"main"`, `"nav: Site navigation"`,
+`"form: Login"`, `"heading: Settings"`. It is omitted when the node has no
+landmark ancestor.
+
+`resolveLandmark(el)` walks ancestors (stopping at `<body>`) and returns the
+first match. Landmark candidates are:
+
+1. an explicit landmark `role` (`main`, `navigation`, `banner`, `contentinfo`,
+   `complementary`, `search`, `form`, `region`),
+2. the implicit-landmark tags `<main>`, `<nav>`, `<header>`, `<footer>`,
+   `<aside>`, `<form>`,
+3. a `<section>` / `<article>` **only when it carries an accessible name** (per
+   ARIA, an unnamed section is not a region),
+4. an `<h1>`–`<h6>` heading used as a section anchor.
+
+The label is a compact prefix (`nav` / `header` / `footer` / `aside` / `main` /
+`form` / `search` / `region` / `heading`) plus the landmark's accessible name
+when present. Two same-named controls in **different** landmarks therefore get
+**distinct** landmark strings — this keeps the per-site selector cache key
+(`landmark::role::name`) collision-safe.
+
+Two consumers use it: the `core` Engine renders it as a disambiguation hint in
+the outline (`[3] button "Submit" (form: Login)`), and the executor uses it for
+last-resort landmark-scoped recovery (see below). `resolveLandmark` is exported
+for reuse.
 
 ### Fallback selector chain
 
@@ -115,6 +145,15 @@ changed since serialization, or the chain is empty), the executor returns:
 
 As long as any one candidate in the chain still resolves, the call succeeds —
 a single broken primary selector falls through to the next candidate.
+
+**Landmark-scoped recovery.** When every selector in the chain is stale and the
+node carries a `landmark`, the executor makes one last attempt before declaring
+the node stale: it locates the live landmark element matching the node's
+`landmark` label, then searches that subtree for a descendant whose computed
+role **and** accessible name match the serialized node. If found, the call
+succeeds against that element; otherwise the node is reported stale. This both
+recovers from selector churn within a stable region and disambiguates
+same-named controls across different landmarks.
 
 The `core` Engine reacts to `stale: true` by re-serializing and retrying the
 **same** tool call, up to **2 retries**, then emits `RUN_ERROR`.

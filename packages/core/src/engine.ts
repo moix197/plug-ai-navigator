@@ -290,9 +290,11 @@ function buildSystemPrompt(nodes: AccessibilityNode[]): string {
 }
 
 /**
- * One outline line: index, role, name, the primary selector, and any
- * value/state annotations. Only `selectors[0]` (the best candidate) is
- * rendered — the model never sees the fallback chain.
+ * One outline line: index, role, name, the primary selector, any value/state
+ * annotations, and a trailing landmark hint when set. Only `selectors[0]` (the
+ * best candidate) is rendered — the model never sees the fallback chain. The
+ * landmark (e.g. `(form: Login)`) disambiguates same-named elements in
+ * different regions.
  */
 function formatNode(n: AccessibilityNode): string {
   const parts = [`[${n.index}] ${sanitize(n.role)} "${sanitize(n.name)}"`];
@@ -302,6 +304,7 @@ function formatNode(n: AccessibilityNode): string {
   if (n.state?.disabled) parts.push("disabled");
   if (n.state?.checked) parts.push("checked");
   if (n.state?.expanded) parts.push("expanded");
+  if (n.landmark) parts.push(`(${sanitize(n.landmark)})`);
   return parts.join(" ");
 }
 
