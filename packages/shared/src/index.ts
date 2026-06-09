@@ -20,4 +20,6 @@ export type {
   AgUiEvent,
   RunRequest,
   RunResponse,
+  ProviderId,
+  ProviderConfig,
 } from "./types.js";
