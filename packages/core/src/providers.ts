@@ -4,11 +4,15 @@ import {
 } from "@openrouter/ai-sdk-provider";
 import type { LanguageModel } from "ai";
 import type { ProviderId } from "@plug-ai/shared";
+import { getGeminiModel } from "./providers/gemini.js";
 
 export type { ProviderId };
 
 /** Default model: a free, tool-capable OpenRouter model. */
 export const DEFAULT_MODEL_ID = "openai/gpt-oss-120b:free";
+
+/** Default Gemini model: tool-capable, low-cost. */
+export const GEMINI_DEFAULT_MODEL = "gemini-1.5-flash";
 
 /**
  * Build an OpenRouter provider bound to a user API key.
@@ -24,7 +28,8 @@ export function createOpenRouterProvider(apiKey: string): OpenRouterProvider {
  * Resolve a concrete `LanguageModel` for the given provider/model/key.
  *
  * OpenRouter: fully implemented.
- * Gemini / Ollama: stubs — throw "not yet implemented" until C06/C07 land.
+ * Gemini: fully implemented via @ai-sdk/google.
+ * Ollama: stub — throws "not yet implemented" until C07 lands.
  */
 export function getModel(
   providerId: ProviderId,
@@ -35,7 +40,7 @@ export function getModel(
     return createOpenRouterProvider(apiKey).chat(modelId);
   }
   if (providerId === "gemini") {
-    throw new Error("not yet implemented");
+    return getGeminiModel(apiKey, modelId);
   }
   if (providerId === "ollama") {
     throw new Error("not yet implemented");

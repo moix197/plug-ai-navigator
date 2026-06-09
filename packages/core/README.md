@@ -72,20 +72,39 @@ object in sync storage and removes the old local keys. The migration is
 idempotent: if the new config key is already present in sync the function
 returns immediately without touching any data.
 
+### Provider table
+
+| Provider   | Status            | Constant              | Default model           |
+|------------|-------------------|-----------------------|-------------------------|
+| openrouter | Fully implemented | `DEFAULT_MODEL_ID`    | `openai/gpt-oss-120b:free` |
+| gemini     | Fully implemented | `GEMINI_DEFAULT_MODEL`| `gemini-1.5-flash`      |
+| ollama     | Stub (C07)        | —                     | —                       |
+
 ### getModel dispatch contract
 
 ```ts
-import { getModel, createOpenRouterProvider, DEFAULT_MODEL_ID } from "@plug-ai/core";
+import {
+  getModel,
+  createOpenRouterProvider,
+  DEFAULT_MODEL_ID,
+  GEMINI_DEFAULT_MODEL,
+} from "@plug-ai/core";
 
 // OpenRouter — fully implemented:
 const model = getModel("openrouter", DEFAULT_MODEL_ID, apiKey);
 
-// Gemini / Ollama — stubs until C06 / C07 land:
-getModel("gemini", "gemini-pro", apiKey);  // throws "not yet implemented"
-getModel("ollama", "llama3", baseURL);     // throws "not yet implemented"
+// Gemini — fully implemented via @ai-sdk/google:
+const geminiModel = getModel("gemini", GEMINI_DEFAULT_MODEL, geminiApiKey);
+
+// Ollama — stub until C07 lands:
+getModel("ollama", "llama3", baseURL);  // throws "not yet implemented"
 ```
 
 The key/baseURL is passed per call and never held module-global.
+
+`createGoogleGenerativeAI({ apiKey })` is used internally — the API key is
+passed explicitly rather than via the `GOOGLE_GENERATIVE_AI_API_KEY` env var,
+keeping credential handling consistent with the OpenRouter pattern.
 
 ## Tool interface & registry
 

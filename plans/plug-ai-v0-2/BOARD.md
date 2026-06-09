@@ -5,7 +5,7 @@
 
 ## Stats
 
-- Ready: 0 · In Progress: 0 · Blocked: 7 · Done: 3 · Failed: 0
+- Ready: 0 · In Progress: 0 · Blocked: 6 · Done: 4 · Failed: 0
 
 (C00 is the format-mandated worktree card; `/execute-prd` treats it as implicitly done and never lists it in Ready.)
 
@@ -20,7 +20,6 @@ _(none)_
 ## Blocked
 - [C03](cards/C03.md) — Selector-cache store — API, sync backend, quota/eviction (deps: C02, C05, C07 — serializes background.ts + core/index.ts edits)
 - [C04](cards/C04.md) — Cross-page selector reuse + stale eviction (deps: C03)
-- [C06](cards/C06.md) — Gemini provider end-to-end (deps: C05)
 - [C07](cards/C07.md) — Ollama provider end-to-end (deps: C05, C06 — C06 serializes providers.ts / core package.json edits)
 - [C08](cards/C08.md) — Preact options page — provider picker, live model list, capability warning (deps: C06, C07)
 - [C09](cards/C09.md) — Tool-capability warning in engine + widget (deps: C05)
@@ -31,6 +30,7 @@ _(none)_
 - [C01](cards/C01.md) — Fallback selector chain + shared type update
 - [C02](cards/C02.md) — Semantic landmarks — capture + landmark-scoped recovery
 - [C05](cards/C05.md) — Provider-config schema + migration + OpenRouter stays green
+- [C06](cards/C06.md) — Gemini provider end-to-end
 
 ## Failed
 

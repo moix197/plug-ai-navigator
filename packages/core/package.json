@@ -13,13 +13,16 @@
       "require": "./dist/index.cjs"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@ai-sdk/google": "^3.0.80",
     "@openrouter/ai-sdk-provider": "^2.9.0",
     "@plug-ai/shared": "workspace:*",
     "ai": "^6.0.0",

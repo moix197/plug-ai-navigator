@@ -20,6 +20,7 @@ export {
   createOpenRouterProvider,
   getModel,
   DEFAULT_MODEL_ID,
+  GEMINI_DEFAULT_MODEL,
 } from "./providers.js";
 export type { ProviderId } from "./providers.js";
 export type { ProviderConfig } from "@plug-ai/shared";
