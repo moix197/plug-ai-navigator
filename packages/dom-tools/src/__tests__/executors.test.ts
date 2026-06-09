@@ -140,6 +140,31 @@ describe("landmark-scoped recovery", () => {
     expect(clickElement(0, nodes)).toMatchObject({ ok: false, stale: true });
   });
 
+  it("aborts (stale, no click) when the landmark label is ambiguous", () => {
+    // Two distinct landmarks share the label "form: Login"; recovery must not
+    // guess which one — it aborts and reports stale rather than risk a wrong click.
+    document.body.innerHTML = `
+      <form aria-label="Login"><button id="a">Submit</button></form>
+      <form aria-label="Login"><button id="b">Submit</button></form>`;
+    const nodes: AccessibilityNode[] = [
+      {
+        index: 0,
+        role: "button",
+        name: "Submit",
+        selectors: ["#gone"],
+        landmark: "form: Login",
+      },
+    ];
+    const onA = vi.fn();
+    const onB = vi.fn();
+    document.querySelector("#a")!.addEventListener("click", onA);
+    document.querySelector("#b")!.addEventListener("click", onB);
+
+    expect(clickElement(0, nodes)).toMatchObject({ ok: false, stale: true });
+    expect(onA).not.toHaveBeenCalled();
+    expect(onB).not.toHaveBeenCalled();
+  });
+
   it("returns stale when the node has no landmark and selectors are dead", () => {
     document.body.innerHTML = "";
     const nodes: AccessibilityNode[] = [

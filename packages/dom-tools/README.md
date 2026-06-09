@@ -155,6 +155,12 @@ succeeds against that element; otherwise the node is reported stale. This both
 recovers from selector churn within a stable region and disambiguates
 same-named controls across different landmarks.
 
+Landmark labels are **not** guaranteed unique (e.g. two `<form aria-label="Login">`).
+When more than one live landmark element shares the node's `landmark` label,
+recovery **aborts** and reports the node stale rather than guess a region — a
+wrong click is worse than a stale report. Recovery proceeds only when the label
+resolves to exactly one landmark element.
+
 The `core` Engine reacts to `stale: true` by re-serializing and retrying the
 **same** tool call, up to **2 retries**, then emits `RUN_ERROR`.
 

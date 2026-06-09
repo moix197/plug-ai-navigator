@@ -53,12 +53,23 @@ function recoverInLandmark(node: AccessibilityNode): Element | null {
   return null;
 }
 
-/** Find the live landmark element whose own landmark label is `landmark`. */
+/**
+ * Find the live landmark element whose own landmark label is `landmark`.
+ *
+ * Landmark labels are NOT unique — two distinct landmarks can share a label
+ * (e.g. two `<form aria-label="Login">`). When more than one matches we refuse
+ * to guess and return null, so recovery aborts and the node is reported stale:
+ * a wrong click is worse than a stale report. Recovery proceeds only when the
+ * label resolves to exactly one landmark element.
+ */
 function findLandmarkElement(landmark: string): Element | null {
+  let match: Element | null = null;
   for (const candidate of document.body.querySelectorAll("*")) {
-    if (landmarkLabel(candidate) === landmark) return candidate;
+    if (landmarkLabel(candidate) !== landmark) continue;
+    if (match !== null) return null;
+    match = candidate;
   }
-  return null;
+  return match;
 }
 
 /**
