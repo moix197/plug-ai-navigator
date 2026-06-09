@@ -38,15 +38,54 @@ script while the engine runs in the background worker.
 
 ## Providers
 
-OpenRouter only in v0.1 (the free default).
+### ProviderConfig schema
+
+`ProviderConfig` (exported from `@plug-ai/shared` and re-exported from `@plug-ai/core`) is the single object that describes which provider to use and the credentials for each:
+
+```ts
+interface ProviderConfig {
+  /** Which provider to use for the next run. */
+  providerId: "openrouter" | "gemini" | "ollama";
+  perProvider: {
+    openrouter?: { apiKey: string; modelId?: string };
+    gemini?:    { apiKey: string; modelId?: string };
+    ollama?:    { baseURL: string; modelId?: string };
+  };
+}
+```
+
+Only the active provider's entry needs to be populated. The others are kept so
+the user can switch providers without re-entering credentials.
+
+The config is stored under the key `provider_config` in
+`chrome.storage.sync` (roams with the Chrome profile).
+
+### Migration from v0.1 flat keys
+
+v0.1 stored two flat keys in `chrome.storage.local`:
+- `openrouter_api_key`
+- `openrouter_model`
+
+On first load after a v0.1 → v0.2 upgrade, `migrateFromLegacyKeys()` (called
+automatically by `readProviderConfig()`) lifts these into a `ProviderConfig`
+object in sync storage and removes the old local keys. The migration is
+idempotent: if the new config key is already present in sync the function
+returns immediately without touching any data.
+
+### getModel dispatch contract
 
 ```ts
 import { getModel, createOpenRouterProvider, DEFAULT_MODEL_ID } from "@plug-ai/core";
 
+// OpenRouter — fully implemented:
 const model = getModel("openrouter", DEFAULT_MODEL_ID, apiKey);
+
+// Gemini / Ollama — stubs until C06 / C07 land:
+getModel("gemini", "gemini-pro", apiKey);  // throws "not yet implemented"
+getModel("ollama", "llama3", baseURL);     // throws "not yet implemented"
 ```
 
-The key is passed per call and never held module-global.
+The key/baseURL is passed per call and never held module-global.
 
 ## Tool interface & registry
 

@@ -5,7 +5,7 @@
 
 ## Stats
 
-- Ready: 0 · In Progress: 0 · Blocked: 8 · Done: 2 · Failed: 0
+- Ready: 0 · In Progress: 0 · Blocked: 7 · Done: 3 · Failed: 0
 
 (C00 is the format-mandated worktree card; `/execute-prd` treats it as implicitly done and never lists it in Ready.)
 
@@ -18,8 +18,6 @@ _(none)_
 _(none)_
 
 ## Blocked
-
-- [C05](cards/C05.md) — Provider-config schema + migration + OpenRouter stays green (deps: C01, C02 — serializes shared/types.ts edit)
 - [C03](cards/C03.md) — Selector-cache store — API, sync backend, quota/eviction (deps: C02, C05, C07 — serializes background.ts + core/index.ts edits)
 - [C04](cards/C04.md) — Cross-page selector reuse + stale eviction (deps: C03)
 - [C06](cards/C06.md) — Gemini provider end-to-end (deps: C05)
@@ -32,6 +30,7 @@ _(none)_
 
 - [C01](cards/C01.md) — Fallback selector chain + shared type update
 - [C02](cards/C02.md) — Semantic landmarks — capture + landmark-scoped recovery
+- [C05](cards/C05.md) — Provider-config schema + migration + OpenRouter stays green
 
 ## Failed
 

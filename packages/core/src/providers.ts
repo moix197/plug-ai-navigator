@@ -3,9 +3,9 @@ import {
   type OpenRouterProvider,
 } from "@openrouter/ai-sdk-provider";
 import type { LanguageModel } from "ai";
+import type { ProviderId } from "@plug-ai/shared";
 
-/** Provider ids supported in v0.1. OpenRouter only — the free default. */
-export type ProviderId = "openrouter";
+export type { ProviderId };
 
 /** Default model: a free, tool-capable OpenRouter model. */
 export const DEFAULT_MODEL_ID = "openai/gpt-oss-120b:free";
@@ -22,15 +22,25 @@ export function createOpenRouterProvider(apiKey: string): OpenRouterProvider {
 
 /**
  * Resolve a concrete `LanguageModel` for the given provider/model/key.
- * v0.1 only knows OpenRouter; unknown providers fail loudly.
+ *
+ * OpenRouter: fully implemented.
+ * Gemini / Ollama: stubs — throw "not yet implemented" until C06/C07 land.
  */
 export function getModel(
   providerId: ProviderId,
   modelId: string,
   apiKey: string,
 ): LanguageModel {
-  if (providerId !== "openrouter") {
-    throw new Error(`Unsupported provider: ${providerId}`);
+  if (providerId === "openrouter") {
+    return createOpenRouterProvider(apiKey).chat(modelId);
   }
-  return createOpenRouterProvider(apiKey).chat(modelId);
+  if (providerId === "gemini") {
+    throw new Error("not yet implemented");
+  }
+  if (providerId === "ollama") {
+    throw new Error("not yet implemented");
+  }
+  // Exhaustive guard — TypeScript ensures this is unreachable.
+  const _exhaustive: never = providerId;
+  throw new Error(`Unsupported provider: ${_exhaustive}`);
 }

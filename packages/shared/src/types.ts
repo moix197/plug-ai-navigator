@@ -93,6 +93,33 @@ export type AgUiEvent =
   | { type: "RUN_FINISHED"; status?: "completed" | "cancelled" }
   | { type: "RUN_ERROR"; error: string };
 
+/** The set of AI providers Plug AI can dispatch to. */
+export type ProviderId = "openrouter" | "gemini" | "ollama";
+
+/**
+ * Per-provider credential/config bags.
+ * Only the active provider's entry needs to be populated, but the others are
+ * preserved so the user can switch providers without re-entering keys.
+ */
+export interface ProviderConfig {
+  /** Which provider to use for the next run. */
+  providerId: ProviderId;
+  perProvider: {
+    openrouter?: {
+      apiKey: string;
+      modelId?: string;
+    };
+    gemini?: {
+      apiKey: string;
+      modelId?: string;
+    };
+    ollama?: {
+      baseURL: string;
+      modelId?: string;
+    };
+  };
+}
+
 /** Discriminator for messages sent content-script → background over the port. */
 export type RunRequest =
   | { type: "RUN_REQUEST"; goal: string; mode: RunMode }

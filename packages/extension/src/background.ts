@@ -1,13 +1,18 @@
 /**
- * MV3 background service worker — the ONLY place the API key is read.
+ * MV3 background service worker — the ONLY place provider credentials are read.
  *
- * The key lives in `chrome.storage.local` and is read here, in the worker, then
- * handed straight to the Engine. It is never put on a port message or otherwise
- * exposed to the content script or page scope.
+ * Provider config lives in `chrome.storage.sync` so it roams with the user's
+ * Chrome profile. Legacy flat keys (`openrouter_api_key`, `openrouter_model`)
+ * lived in `chrome.storage.local` and are migrated + cleaned up on first load.
+ *
+ * Credentials are read here, in the worker, then handed straight to the Engine.
+ * They are never put on a port message or otherwise exposed to the content
+ * script or page scope.
  */
 import { Engine, createDefaultRegistry } from "@plug-ai/core";
 import type {
   AgUiEvent,
+  ProviderConfig,
   RunMode,
   RunRequest,
   RunResponse,
@@ -15,8 +20,12 @@ import type {
   ToolResult,
 } from "@plug-ai/shared";
 
+/** Legacy flat storage keys — lived in chrome.storage.local (v0.1). */
 const API_KEY_STORAGE_KEY = "openrouter_api_key";
 const MODEL_STORAGE_KEY = "openrouter_model";
+
+/** New unified config key — lives in chrome.storage.sync. */
+const PROVIDER_CONFIG_KEY = "provider_config";
 
 chrome.runtime.onConnect.addListener((port) => {
   const session = new RunSession(port);
@@ -77,12 +86,19 @@ class RunSession {
   }
 
   private async start(goal: string, mode: RunMode): Promise<void> {
-    const apiKey = await readApiKey();
-    if (!apiKey) {
+    const config = await readProviderConfig();
+    if (!config) {
       this.send({ type: "NO_KEY" });
       return;
     }
-    const modelId = await readModelId();
+    const { providerId, perProvider } = config;
+    // Only OpenRouter is implemented; others are stubs in core/providers.ts.
+    const openrouter = perProvider.openrouter;
+    if (providerId !== "openrouter" || !openrouter) {
+      this.send({ type: "NO_KEY" });
+      return;
+    }
+    const { apiKey, modelId } = openrouter;
     await this.engine.run(
       {
         goal,
@@ -127,19 +143,73 @@ class RunSession {
   }
 }
 
-/** Read the stored OpenRouter key. Worker-only; never leaves this scope. */
-async function readApiKey(): Promise<string | undefined> {
-  const stored = await chrome.storage.local.get(API_KEY_STORAGE_KEY);
-  const key = stored[API_KEY_STORAGE_KEY];
-  return typeof key === "string" && key.length > 0 ? key : undefined;
+/**
+ * Read the provider config from `chrome.storage.sync`.
+ *
+ * On first call after a v0.1 → v0.2 upgrade the new config key will be absent;
+ * `migrateFromLegacyKeys` handles the one-time lift of the old local keys into
+ * the new sync object. Subsequent calls find the new key already present and
+ * return it directly (idempotent).
+ *
+ * Worker-only; credentials never leave this module.
+ */
+export async function readProviderConfig(): Promise<ProviderConfig | undefined> {
+  await migrateFromLegacyKeys();
+  const stored = await chrome.storage.sync.get(PROVIDER_CONFIG_KEY);
+  const config = stored[PROVIDER_CONFIG_KEY] as ProviderConfig | undefined;
+  return config;
 }
 
 /**
- * Read the user's chosen OpenRouter model. Worker-only. Returns undefined when
- * unset so the Engine falls back to its free default (`DEFAULT_MODEL_ID`).
+ * One-time migration from the v0.1 flat local keys to the v0.2 sync config.
+ *
+ * Rules:
+ * - If the new config key already exists in sync → no-op (idempotent on restart).
+ * - If legacy `openrouter_api_key` is absent or empty/whitespace → no-op;
+ *   existing new config (if any) is preserved untouched.
+ * - If a valid (non-empty) legacy key is found → write a new ProviderConfig to
+ *   sync and delete BOTH legacy keys from local.
+ *
+ * Note on storage locations: old keys lived in `chrome.storage.local`; the new
+ * config lives in `chrome.storage.sync` so it roams across devices.
  */
-async function readModelId(): Promise<string | undefined> {
-  const stored = await chrome.storage.local.get(MODEL_STORAGE_KEY);
-  const model = stored[MODEL_STORAGE_KEY];
-  return typeof model === "string" && model.length > 0 ? model : undefined;
+export async function migrateFromLegacyKeys(): Promise<void> {
+  // Guard: if new config already present, nothing to do.
+  const syncData = await chrome.storage.sync.get(PROVIDER_CONFIG_KEY);
+  if (syncData[PROVIDER_CONFIG_KEY] !== undefined) {
+    return;
+  }
+
+  // Read legacy keys from local storage.
+  const localData = await chrome.storage.local.get([
+    API_KEY_STORAGE_KEY,
+    MODEL_STORAGE_KEY,
+  ]);
+  const rawKey = localData[API_KEY_STORAGE_KEY];
+  const rawModel = localData[MODEL_STORAGE_KEY];
+
+  const apiKey = typeof rawKey === "string" ? rawKey.trim() : "";
+  if (!apiKey) {
+    // No valid legacy key — nothing to migrate; do not touch sync or local.
+    return;
+  }
+
+  const modelId =
+    typeof rawModel === "string" && rawModel.trim().length > 0
+      ? rawModel.trim()
+      : undefined;
+
+  const config: ProviderConfig = {
+    providerId: "openrouter",
+    perProvider: {
+      openrouter: {
+        apiKey,
+        ...(modelId !== undefined ? { modelId } : {}),
+      },
+    },
+  };
+
+  // Write new config to sync, then clean up old keys from local.
+  await chrome.storage.sync.set({ [PROVIDER_CONFIG_KEY]: config });
+  await chrome.storage.local.remove([API_KEY_STORAGE_KEY, MODEL_STORAGE_KEY]);
 }
