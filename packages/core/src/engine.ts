@@ -39,14 +39,6 @@ export interface RunConfig {
   /** Injected for tests; defaults to the real AI SDK `streamText`. */
   streamTextFn?: typeof streamText;
   maxSteps?: number;
-  /**
-   * Selector-cache hint provider. If supplied, the `execute` delegate may call
-   * this with an element identity (`${landmark ?? ""}::${role}::${name}`) to
-   * retrieve a previously learned winning selector to try before the fallback
-   * chain. The engine itself never calls this; it is threaded through for the
-   * background worker's execute wrapper.
-   */
-  getCachedSelector?: (identity: string) => string | undefined;
 }
 
 /**

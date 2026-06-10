@@ -9,11 +9,9 @@
  * They are never put on a port message or otherwise exposed to the content
  * script or page scope.
  */
-import { Engine, createDefaultRegistry, SelectorCache } from "@plug-ai/core";
-import type { StorageAdapter, StoredPair } from "@plug-ai/core";
+import { Engine, createDefaultRegistry } from "@plug-ai/core";
 import type {
   AgUiEvent,
-  AccessibilityNode,
   ProviderConfig,
   RunMode,
   RunRequest,
@@ -28,27 +26,6 @@ const MODEL_STORAGE_KEY = "openrouter_model";
 
 /** New unified config key — lives in chrome.storage.sync. */
 const PROVIDER_CONFIG_KEY = "provider_config";
-
-// ---------------------------------------------------------------------------
-// Selector cache — chrome.storage.sync backend
-// ---------------------------------------------------------------------------
-
-/**
- * `chrome.storage.sync` adapter for `SelectorCache`. Kept as a module-local
- * const — never exported — so the cache backend stays confined to this file.
- */
-const chromeSyncAdapter: StorageAdapter = {
-  async read(key: string): Promise<StoredPair[]> {
-    const data = await chrome.storage.sync.get(key);
-    const value = data[key];
-    return Array.isArray(value) ? (value as StoredPair[]) : [];
-  },
-  async write(key: string, entries: StoredPair[]): Promise<void> {
-    await chrome.storage.sync.set({ [key]: entries });
-  },
-};
-
-const selectorCache = new SelectorCache(chromeSyncAdapter);
 
 chrome.runtime.onConnect.addListener((port) => {
   const session = new RunSession(port);
@@ -98,12 +75,6 @@ chrome.action.onClicked.addListener((tab) => {
 class RunSession {
   private readonly pendingTools = new Map<string, (r: ToolResult) => void>();
   private readonly engine = new Engine();
-  /** Nodes for the current run — used to build identity keys for caching. */
-  private runNodes: AccessibilityNode[] = [];
-  /** Confirmed calls awaiting their result — keyed by call id. */
-  private readonly confirmedCalls = new Map<string, ToolCall>();
-  /** Origin of the active tab for the current run. */
-  private runOrigin = "";
 
   constructor(private readonly port: chrome.runtime.Port) {}
 
@@ -121,33 +92,22 @@ class RunSession {
       return;
     }
     const { providerId, perProvider } = config;
+    // Only OpenRouter is implemented; others are stubs in core/providers.ts.
     const openrouter = perProvider.openrouter;
     if (providerId !== "openrouter" || !openrouter) {
       this.send({ type: "NO_KEY" });
       return;
     }
     const { apiKey, modelId } = openrouter;
-
-    // Resolve the active tab origin for cache keying.
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const origin = tab?.url ? safeOrigin(tab.url) : "";
-    this.runOrigin = origin;
-
-    // Pre-load cached selectors for this origin so get() is synchronous.
-    if (origin) await selectorCache.load(origin);
-
     await this.engine.run(
       {
         goal,
         mode,
-        nodes: this.runNodes,
+        nodes: [],
         registry: createDefaultRegistry(),
         execute: (call) => this.executeViaContent(call),
         apiKey,
         ...(modelId ? { modelId } : {}),
-        getCachedSelector: origin
-          ? (identity) => selectorCache.get(origin, identity)
-          : undefined,
       },
       (event) => this.emit(event),
     );
@@ -171,65 +131,15 @@ class RunSession {
    */
   dispose(): void {
     this.pendingTools.clear();
-    this.confirmedCalls.clear();
     this.engine.cancelPendingApprovals();
   }
 
   private emit(event: AgUiEvent): void {
-    // Track confirmed calls so we can look them up when the result arrives.
-    if (event.type === "TOOL_CALL_CONFIRMED") {
-      this.confirmedCalls.set(event.call.id, event.call);
-    }
-    // On a successful tool result, cache the winning selector for this identity.
-    if (event.type === "TOOL_CALL_RESULT" && event.result.ok) {
-      void this.cacheWinningSelector(event.id);
-    }
     this.send({ type: "EVENT", event });
-  }
-
-  /**
-   * Derive the element identity from the confirmed call's node info and store
-   * the selector hint in the cache. Fails silently — cache misses on bad data.
-   */
-  private async cacheWinningSelector(callId: string): Promise<void> {
-    const origin = this.runOrigin;
-    if (!origin) return;
-    const call = this.confirmedCalls.get(callId);
-    this.confirmedCalls.delete(callId);
-    if (!call) return;
-    const index = typeof call.args.index === "number" ? call.args.index : undefined;
-    if (index === undefined) return;
-    const node = this.runNodes[index];
-    if (!node) return;
-    const identity = buildIdentity(node.landmark, node.role, node.name);
-    const selector = node.selectors[0];
-    if (!selector) return;
-    await selectorCache.set(origin, identity, selector);
   }
 
   private send(message: RunResponse): void {
     this.port.postMessage(message);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Cache helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Build the element identity key used as the cache lookup key.
- * Format: `${landmark ?? ""}::${role}::${name}`
- */
-function buildIdentity(landmark: string | undefined, role: string, name: string): string {
-  return `${landmark ?? ""}::${role}::${name}`;
-}
-
-/** Extract the origin from a URL string; returns "" on parse failure. */
-function safeOrigin(url: string): string {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return "";
   }
 }
 
