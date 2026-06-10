@@ -217,6 +217,80 @@ registry.register({
 });
 ```
 
+## Selector cache
+
+`SelectorCache` (exported from `@plug-ai/core`) learns the winning CSS selector
+for each element identity across runs and injects it as the first candidate for
+`resolveElement` — so a selector that worked once is tried first next time.
+
+### Concepts
+
+| Term | Description |
+|---|---|
+| **origin** | `new URL(tab.url).origin` — the per-site cache partition |
+| **identity** | `${landmark ?? ""}::${role}::${name}` — a landmark-scoped element fingerprint |
+| **entry** | `{ sel: string, ts: number }` — compact on-disk format |
+
+### Usage
+
+```ts
+import { SelectorCache } from "@plug-ai/core";
+import type { StorageAdapter } from "@plug-ai/core";
+
+// Provide a StorageAdapter (in-memory for tests, chrome.storage.sync in production).
+const cache = new SelectorCache(adapter);
+
+// At run start — load persisted entries from the adapter.
+await cache.load(origin);
+
+// After a successful tool action — persist the winning selector.
+await cache.set(origin, identity, winningSelector);
+
+// When resolving an element — try cached selector first.
+const hint = cache.get(origin, identity);  // string | undefined
+
+// After a stale failure (C04) — evict a bad entry.
+await cache.evict(origin, identity);
+```
+
+### Adapter pattern
+
+`StorageAdapter` is the persistence interface injected at construction:
+
+```ts
+interface StorageAdapter {
+  read(key: string): Promise<StoredPair[]>;
+  write(key: string, entries: StoredPair[]): Promise<void>;
+}
+```
+
+`core` never imports `chrome.*`. The `ChromeSyncAdapter` (wrapping
+`chrome.storage.sync`) lives exclusively in `packages/extension/src/background.ts`.
+
+### Quota policy
+
+- **Per-origin cap:** 200 entries. Inserting entry 201 evicts the oldest (LRU
+  by `ts`). At ~50 bytes per entry, one origin consumes ~10 KB — within the
+  `chrome.storage.sync` 8 KB/item limit (one key per origin).
+- **Fail-soft writes:** `cache.set` / `cache.evict` never throw. A quota-exceeded
+  adapter rejection is swallowed; the run continues normally with a cache miss.
+- **Self-healing on corrupt data:** if `adapter.read` returns a malformed blob,
+  `load` starts with an empty map. The next `set` writes a clean snapshot.
+- **Thread safety note:** concurrent `set` calls for the same origin use last-
+  writer-wins; no entries are lost beyond LRU and no crash occurs.
+
+### `RunConfig.getCachedSelector`
+
+`RunConfig` carries an optional field:
+
+```ts
+getCachedSelector?: (identity: string) => string | undefined;
+```
+
+The background worker populates this with `(id) => cache.get(origin, id)`.
+The engine threads it through untouched; the `execute` delegate uses it to
+prepend the hint to the selector fallback chain before calling `resolveElement`.
+
 ## Prompt-injection hardening
 
 The page accessibility outline is **untrusted data**. `buildSystemPrompt`

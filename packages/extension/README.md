@@ -35,6 +35,41 @@ stored in `chrome.storage.local` under `openrouter_api_key`.
 > generic `button` / `a` / `input` selectors. Real serialization lands in
 > Phase 3.
 
+## Selector cache (chrome.storage.sync)
+
+The extension automatically learns winning CSS selectors and persists them in
+`chrome.storage.sync` so they roam across devices and survive browser restarts.
+
+### What is cached
+
+For each successful tool action, the background worker stores:
+
+```
+key:   sel_cache::<origin>          (e.g. sel_cache::https://example.com)
+value: [{ id, sel, ts }, ...]       (array of up to 200 entries per origin)
+```
+
+- **id** — element identity: `${landmark ?? ""}::${role}::${name}`
+- **sel** — the winning CSS selector that resolved the element
+- **ts** — Unix ms timestamp used for LRU eviction ordering
+
+### Quota policy
+
+- **Per-origin cap:** 200 entries (~10 KB). Inserting entry 201 silently evicts
+  the oldest (lowest `ts`). At 10 active origins that is ~100 KB — the global
+  `chrome.storage.sync` limit. If you regularly use more than 10 sites, consider
+  reducing the cap (tracked for v0.3 review).
+- **Fail-soft:** a quota write failure is swallowed; the run is never broken.
+- **Stale eviction:** when a cached selector fails (C04), the entry is evicted
+  and the next run re-learns the correct selector.
+
+### Where it lives
+
+`chrome.storage.sync` read/write is confined to `background.ts`. The content
+script never accesses the cache directly. The `SelectorCache` class in
+`@plug-ai/core` is transport-agnostic; the `chrome.*` calls are in the
+`ChromeSyncAdapter` local constant in `background.ts`.
+
 ## Key isolation (security)
 
 The OpenRouter key is read **only** in the background service worker

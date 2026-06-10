@@ -27,3 +27,11 @@ export type { ProviderId, ProviderCredentials } from "./providers.js";
 export type { ProviderConfig } from "@plug-ai/shared";
 
 export { agui } from "./agui.js";
+
+export { SelectorCache } from "./selectorCache.js";
+export type {
+  SelectorCacheStore,
+  StorageAdapter,
+  CacheEntry,
+  StoredPair,
+} from "./selectorCache.js";
