@@ -13,7 +13,8 @@
     "@plug-ai/core": "workspace:*",
     "@plug-ai/dom-tools": "workspace:*",
     "@plug-ai/shared": "workspace:*",
-    "@plug-ai/ui": "workspace:*"
+    "@plug-ai/ui": "workspace:*",
+    "preact": "^10.29.2"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.4.0",

@@ -1,7 +1,9 @@
 {
   "extends": "@plug-ai/shared/tsconfig.base.json",
   "compilerOptions": {
-    "types": ["chrome", "node"]
+    "types": ["chrome", "node"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
   },
   "include": ["src", "vite.config.ts"]
 }

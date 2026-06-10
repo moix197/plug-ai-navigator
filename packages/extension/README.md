@@ -15,12 +15,58 @@ Then in Chrome:
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Click **Load unpacked** and select `packages/extension/dist/`.
 
-## Options page — API key
+## Options page — provider config
 
 Open the extension's **Options** page (`chrome://extensions` → Plug AI →
-"Details" → "Extension options"), paste your
-[OpenRouter](https://openrouter.ai) API key, and click **Save**. The key is
-stored in `chrome.storage.local` under `openrouter_api_key`.
+"Details" → "Extension options") to configure your AI provider.
+
+### Provider picker
+
+Choose one of three providers:
+
+| Provider | Credential required | Notes |
+|---|---|---|
+| **OpenRouter** | API key (`sk-or-...`) | Free models available; [get a key](https://openrouter.ai/keys) |
+| **Gemini** | API key (`AIza...`) | Google AI Studio; [get a key](https://aistudio.google.com/app/apikey) |
+| **Ollama** | Base URL (default `http://localhost:11434`) | Local inference; see CORS note below |
+
+Switching providers preserves credentials already entered for the other
+providers so you can switch back without re-entering them.
+
+### Model list
+
+After entering credentials the model dropdown fetches the live model list
+from the provider's API:
+
+- **OpenRouter** — `GET https://openrouter.ai/api/v1/models`
+- **Gemini** — `GET https://generativelanguage.googleapis.com/v1beta/models?key=...`
+- **Ollama** — `GET {baseURL}/api/tags`
+
+If the fetch fails, or if it succeeds but returns zero models, the dropdown
+is replaced by a free-text input so you can type a model id manually.
+
+Models that do not declare tool-calling support show a warning badge:
+> "This model may not support tool calling — runs may fail."
+
+### Ollama CORS setup
+
+Ollama's HTTP server blocks cross-origin requests by default. The extension
+origin (`chrome-extension://<id>`) must be explicitly allowed:
+
+```sh
+OLLAMA_ORIGINS=chrome-extension://* ollama serve
+```
+
+Or set `OLLAMA_ORIGINS=chrome-extension://*` as a persistent environment
+variable before starting the Ollama service. The options page displays this
+instruction whenever the Ollama base URL field is shown.
+
+### Save
+
+Clicking **Save** writes the `ProviderConfig` object to `chrome.storage.sync`
+under the key `provider_config`. The background service worker reads the same
+key on each run. Credentials never leave the background worker — they are
+never placed on port messages.
 
 ## Using it
 
@@ -30,10 +76,6 @@ stored in `chrome.storage.local` under `openrouter_api_key`.
 3. Type a command (e.g. "click the first button") and hit **Run**.
 4. The widget streams the run log as the agent thinks, calls a tool, and
    reports the result.
-
-> Phase 2 uses a hardcoded 3-node accessibility stub, so the demo targets
-> generic `button` / `a` / `input` selectors. Real serialization lands in
-> Phase 3.
 
 ## Selector caching
 
@@ -53,16 +95,16 @@ Cross-navigation reuse and stale eviction are implemented in C04. Within a singl
 
 ## Key isolation (security)
 
-The OpenRouter key is read **only** in the background service worker
-(`src/background.ts`), straight from `chrome.storage.local`, and handed to the
-`Engine`. It is never placed on a port message, so the content script and page
-scope never see it. The architecture:
+Provider credentials are read **only** in the background service worker
+(`src/background.ts`), straight from `chrome.storage.sync`, and handed to the
+`Engine`. They are never placed on a port message, so the content script and
+page scope never see them. The architecture:
 
 ```
-content.ts  ──RUN_REQUEST/TOOL_RESULT──▶  background.ts  ──HTTPS──▶  OpenRouter
-   (DOM)     ◀──AG-UI events/NO_KEY────   (reads key here)
+content.ts  ──RUN_REQUEST/TOOL_RESULT──▶  background.ts  ──HTTPS──▶  Provider API
+   (DOM)     ◀──AG-UI events/NO_KEY────   (reads config here)
 ```
 
 `content.ts` executes tool calls against the DOM and relays results; it never
-requests or receives the key. Verified at build time: the content bundle
-contains zero references to `openrouter_api_key`.
+requests or receives credentials. Verified at build time: the content bundle
+contains zero references to any API key or `provider_config`.

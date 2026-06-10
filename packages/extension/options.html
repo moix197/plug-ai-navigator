@@ -3,77 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <title>Plug AI — Options</title>
-    <style>
-      body {
-        font: 14px/1.5 system-ui, sans-serif;
-        max-width: 480px;
-        margin: 40px auto;
-        padding: 0 16px;
-      }
-      label {
-        display: block;
-        margin-bottom: 6px;
-        font-weight: 600;
-      }
-      input {
-        width: 100%;
-        padding: 8px;
-        box-sizing: border-box;
-      }
-      button {
-        margin-top: 12px;
-        padding: 8px 16px;
-      }
-      #status {
-        margin-left: 8px;
-        color: green;
-      }
-      .hint {
-        margin: -2px 0 14px;
-        font-size: 12px;
-        color: #666;
-      }
-      .hint a {
-        color: inherit;
-      }
-    </style>
   </head>
   <body>
-    <h1>Plug AI</h1>
-    <form id="key-form">
-      <label for="api-key">OpenRouter API key</label>
-      <input
-        id="api-key"
-        type="password"
-        placeholder="sk-or-..."
-        autocomplete="off"
-        aria-describedby="api-key-hint"
-      />
-      <p id="api-key-hint" class="hint">
-        Plug AI needs your own OpenRouter API key. Free models cost nothing but
-        still require a key for authentication.
-        <a href="https://openrouter.ai/keys" target="_blank" rel="noopener"
-          >Get a free OpenRouter key</a
-        >.
-      </p>
-      <label for="model-id">Model</label>
-      <input
-        id="model-id"
-        type="text"
-        placeholder="openai/gpt-oss-120b:free"
-        autocomplete="off"
-        aria-describedby="model-id-hint"
-      />
-      <p id="model-id-hint" class="hint">
-        Enter an OpenRouter model id (e.g. openai/gpt-oss-120b:free). Leave blank
-        to use the free default.
-        <a href="https://openrouter.ai/models" target="_blank" rel="noopener"
-          >Browse models</a
-        >.
-      </p>
-      <button type="submit">Save</button>
-      <span id="status"></span>
-    </form>
-    <script type="module" src="./src/options.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="./src/options/index.ts"></script>
   </body>
 </html>
