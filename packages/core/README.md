@@ -217,6 +217,54 @@ registry.register({
 });
 ```
 
+## SelectorCache
+
+`SelectorCache` is a **chrome-free**, transport-agnostic in-memory LRU cache that persists the winning CSS selector for each element identity across page navigations.
+
+### API
+
+```ts
+import { SelectorCache } from "@plug-ai/core";
+import type { StorageAdapter, StoredPair, SelectorCacheStore } from "@plug-ai/core";
+
+const cache = new SelectorCache(adapter);
+
+// Read — served from in-memory map
+cache.get(origin, identity);            // string | undefined
+
+// Write — updates map and persists async (fail-soft)
+await cache.set(origin, identity, selector);
+
+// Evict — removes one entry and persists async
+await cache.evict(origin, identity);
+
+// Hydrate — load persisted entries for an origin on startup
+await cache.load(origin);
+```
+
+### StorageAdapter pattern
+
+```ts
+interface StorageAdapter {
+  read(key: string): Promise<StoredPair[]>;
+  write(key: string, entries: StoredPair[]): Promise<void>;
+}
+```
+
+The adapter is pluggable — the extension content script supplies a `ChromeSyncAdapter` (inline `const` in `content.ts`) wrapping `chrome.storage.sync`; tests supply a plain in-memory map. `packages/core` itself has **zero `chrome.*` references**.
+
+### Per-origin cap & LRU policy
+
+- Maximum **200 entries per origin** (`PER_ORIGIN_CAP`).
+- On cap hit the entry with the lowest `ts` (oldest) is evicted before writing.
+- Wire format: an array of `{ id, sel, ts }` objects stored under the key `sel_cache::<origin>` — one key per origin to stay within the `chrome.storage.sync` 8 KB per-item limit.
+
+### Fail-soft contract
+
+- A quota-exceeded or other adapter write error is **swallowed** — `set` and `evict` never throw.
+- A corrupt or oversized blob on `load` causes the cache to start empty for that origin and self-heal on the next successful write.
+- A cache miss on any `get` is safe: resolveElement falls through to `node.selectors` normally.
+
 ## Prompt-injection hardening
 
 The page accessibility outline is **untrusted data**. `buildSystemPrompt`

@@ -6,6 +6,29 @@ import {
 } from "./serialize.js";
 
 /**
+ * Optional callbacks for integrating a selector cache into `resolveElement`.
+ * Keeping these here (not in `chrome.*` territory) allows the content script to
+ * drive the cache without any chrome imports leaking into dom-tools.
+ */
+export interface ResolveCallbacks {
+  /**
+   * Read-injection: if provided, `resolveElement` queries the returned selector
+   * **before** `node.selectors`. Return `undefined` to skip.
+   */
+  getCachedSelector?(identity: string): string | undefined;
+  /**
+   * Write hook: invoked after a successful resolution with the winning
+   * selector so the caller can persist it to a cache.
+   */
+  onSelectorResolved?(identity: string, winningSelector: string): void;
+  /**
+   * Eviction hook: wired here for C04 consumption; not consumed in C03.
+   * Called when all selectors are stale so the caller can evict the cache entry.
+   */
+  evictCachedSelector?(identity: string): void;
+}
+
+/**
  * Resolve a node index to its live DOM element.
  *
  * Distinguishes two failure modes: an unknown index (a model mistake) versus a
@@ -14,22 +37,53 @@ import {
  * attempted (find the node's landmark element, then match role + accessible
  * name within it) before the node is finally reported as `stale` so the Engine
  * can re-serialize and retry.
+ *
+ * Optional `callbacks` let the content script inject a selector cache without
+ * coupling dom-tools to `chrome.*`.
  */
 function resolveElement(
   index: number,
   nodes: AccessibilityNode[],
-): { element: Element } | ToolResult {
+  callbacks?: ResolveCallbacks,
+): { element: Element; winningSelector: string } | ToolResult {
   const node = nodes.find((n) => n.index === index);
   if (!node) return { ok: false, error: `No node with index ${index}` };
-  const element = resolveSelectors(node.selectors) ?? recoverInLandmark(node);
-  if (!element) {
-    return {
-      ok: false,
-      stale: true,
-      error: `No selector in [${node.selectors.join(", ")}] still matches`,
-    };
+
+  // Build the identity key used for cache lookups (same formula as content.ts).
+  const identity = `${node.landmark ?? ""}::${node.role}::${node.name}`;
+
+  // Try the cached selector first, if a read-injection callback is provided.
+  const cachedSel = callbacks?.getCachedSelector?.(identity);
+  if (cachedSel) {
+    const el = document.querySelector(cachedSel);
+    if (el) {
+      callbacks?.onSelectorResolved?.(identity, cachedSel);
+      return { element: el, winningSelector: cachedSel };
+    }
   }
-  return { element };
+
+  // Fall through to the node's selector chain.
+  const result = resolveSelectorsWithWinner(node.selectors);
+  if (result) {
+    callbacks?.onSelectorResolved?.(identity, result.winningSelector);
+    return { element: result.element, winningSelector: result.winningSelector };
+  }
+
+  // Last resort: landmark-scoped recovery.
+  const recovered = recoverInLandmark(node);
+  if (recovered) {
+    // No winningSelector for landmark recovery — we don't have a CSS selector.
+    // Use the first original selector as a fallback label (won't cache well, but
+    // won't break the caller either).
+    return { element: recovered, winningSelector: node.selectors[0] ?? "" };
+  }
+
+  callbacks?.evictCachedSelector?.(identity);
+  return {
+    ok: false,
+    stale: true,
+    error: `No selector in [${node.selectors.join(", ")}] still matches`,
+  };
 }
 
 /**
@@ -75,6 +129,7 @@ function findLandmarkElement(landmark: string): Element | null {
 /**
  * Resolve the first selector in the fallback chain that still matches an
  * element. Returns null when the chain is empty or every selector is stale.
+ * Used by `read` which does not need the winning selector.
  */
 function resolveSelectors(selectors: string[]): Element | null {
   for (const selector of selectors) {
@@ -84,12 +139,27 @@ function resolveSelectors(selectors: string[]): Element | null {
   return null;
 }
 
+/**
+ * Like `resolveSelectors` but also returns the winning selector string.
+ * Used by `resolveElement` so callers can learn which selector matched.
+ */
+function resolveSelectorsWithWinner(
+  selectors: string[],
+): { element: Element; winningSelector: string } | null {
+  for (const selector of selectors) {
+    const element = document.querySelector(selector);
+    if (element) return { element, winningSelector: selector };
+  }
+  return null;
+}
+
 /** Click the element at `index`, dispatching a real bubbling MouseEvent. */
 export function clickElement(
   index: number,
   nodes: AccessibilityNode[],
+  callbacks?: ResolveCallbacks,
 ): ToolResult {
-  const resolved = resolveElement(index, nodes);
+  const resolved = resolveElement(index, nodes, callbacks);
   if ("ok" in resolved) return resolved;
   resolved.element.dispatchEvent(
     new MouseEvent("click", { bubbles: true, cancelable: true }),
@@ -105,8 +175,9 @@ export function typeInElement(
   index: number,
   text: string,
   nodes: AccessibilityNode[],
+  callbacks?: ResolveCallbacks,
 ): ToolResult {
-  const resolved = resolveElement(index, nodes);
+  const resolved = resolveElement(index, nodes, callbacks);
   if ("ok" in resolved) return resolved;
   const element = resolved.element;
   if (
@@ -128,8 +199,9 @@ export function selectOption(
   index: number,
   value: string,
   nodes: AccessibilityNode[],
+  callbacks?: ResolveCallbacks,
 ): ToolResult {
-  const resolved = resolveElement(index, nodes);
+  const resolved = resolveElement(index, nodes, callbacks);
   if ("ok" in resolved) return resolved;
   const element = resolved.element;
   if (!(element instanceof HTMLSelectElement)) {

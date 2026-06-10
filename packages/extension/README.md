@@ -35,6 +35,22 @@ stored in `chrome.storage.local` under `openrouter_api_key`.
 > generic `button` / `a` / `input` selectors. Real serialization lands in
 > Phase 3.
 
+## Selector caching
+
+Winning CSS selectors learned from successful tool actions (click, type, select) are persisted in `chrome.storage.sync` so they can be reused on the next tool call to the same element — typically avoiding the full selector-chain scan.
+
+**How it works:**
+
+1. `content.ts` instantiates an inline `ChromeSyncAdapter` (a `const`, not exported) that wraps `chrome.storage.sync.get/set`.
+2. A single `SelectorCache` instance is created with that adapter. On module load, `cache.load(location.origin)` is called fire-and-forget — a miss until sync loads is acceptable.
+3. For each call to `clickElement`, `typeInElement`, or `selectOption`, the cache callbacks are wired:
+   - `getCachedSelector(identity)` — injects the cached selector **before** `node.selectors` so `resolveElement` tries it first.
+   - `onSelectorResolved(identity, sel)` — called on success; `cache.set` is called fire-and-forget (non-blocking).
+   - `evictCachedSelector(identity)` — wired for C04 stale-eviction behavior; not yet consumed.
+4. The element identity key is `${node.landmark ?? ""}::${node.role}::${node.name}` combined with `location.origin` as the origin key.
+
+Cross-navigation reuse and stale eviction are implemented in C04. Within a single page load, a selector learned from one successful action is reused by the next action on the same node.
+
 ## Key isolation (security)
 
 The OpenRouter key is read **only** in the background service worker
