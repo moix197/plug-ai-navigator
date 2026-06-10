@@ -164,6 +164,46 @@ resolves to exactly one landmark element.
 The `core` Engine reacts to `stale: true` by re-serializing and retrying the
 **same** tool call, up to **2 retries**, then emits `RUN_ERROR`.
 
+### Selector-cache callbacks
+
+Every executor accepts an optional `callbacks` argument that lets the content
+script inject a per-origin selector cache **without** coupling dom-tools to
+`chrome.*` (no chrome imports leak into this package):
+
+```ts
+interface ResolveCallbacks {
+  // Read-injection: queried BEFORE node.selectors. Return undefined to skip.
+  getCachedSelector?(identity: string): string | undefined;
+  // Write hook: fired with the winning selector after a successful resolution.
+  onSelectorResolved?(identity: string, winningSelector: string): void;
+  // Eviction hook: fired on the all-stale terminal path (see contract below).
+  evictCachedSelector?(identity: string): void;
+}
+
+clickElement(index, nodes, { getCachedSelector, onSelectorResolved, evictCachedSelector });
+```
+
+The identity key is `` `${node.landmark ?? ""}::${node.role}::${node.name}` ``.
+
+**Resolution order.** `resolveElement` tries the cached selector first (when
+`getCachedSelector` returns one):
+
+1. **Cached hit** — the cached selector matches → return it as the winning
+   selector and fire `onSelectorResolved(identity, cachedSelector)`. `node.selectors`
+   is never queried.
+2. **Cached miss (stale)** — the cached selector no longer matches → fall through
+   to the `node.selectors` chain transparently. The miss is invisible to the
+   caller; on a chain hit, `onSelectorResolved` fires with the **winning node
+   selector** (which replaces the stale cache entry via the write hook).
+3. **All stale** — the cached selector, every `node.selectors` entry, and
+   landmark-scoped recovery all fail → return `{ ok: false, stale: true }`.
+
+**All-stale eviction contract.** On the all-stale terminal path,
+`evictCachedSelector(identity)` is called **exactly once** (not once per failed
+candidate) and **only when a cached selector was actually present** for that
+identity. This drops the stale entry so it is not retried on the next
+navigation; the Engine then re-serializes and retries the fresh fallback chain.
+
 ### ToolResult shape
 
 ```ts

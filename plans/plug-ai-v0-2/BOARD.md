@@ -5,7 +5,7 @@
 
 ## Stats
 
-- Ready: 0 · In Progress: 0 · Blocked: 3 · Done: 7 · Failed: 0
+- Ready: 0 · In Progress: 1 · Blocked: 1 · Done: 8 · Failed: 0
 
 (C00 is the format-mandated worktree card; `/execute-prd` treats it as implicitly done and never lists it in Ready.)
 
@@ -15,15 +15,14 @@ _(none)_
 
 ## In Progress
 
-_(none)_
+- [C08](cards/C08.md) — Preact options page — provider picker, live model list, capability warning (deps: C06, C07)
 
 ## Blocked
-- [C04](cards/C04.md) — Cached-selector read path completion + stale eviction (deps: C03)
-- [C08](cards/C08.md) — Preact options page — provider picker, live model list, capability warning (deps: C06, C07)
 - [C10](cards/C10.md) — Final Verification (deps: C01–C09)
 
 ## Done
 
+- [C04](cards/C04.md) — Cached-selector read path completion + stale eviction
 - [C03](cards/C03.md) — Selector-cache store + content-script write path & in-run reuse
 - [C01](cards/C01.md) — Fallback selector chain + shared type update
 - [C02](cards/C02.md) — Semantic landmarks — capture + landmark-scoped recovery

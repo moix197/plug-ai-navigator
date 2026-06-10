@@ -174,6 +174,104 @@ describe("landmark-scoped recovery", () => {
   });
 });
 
+describe("cached-selector read path", () => {
+  it("queries the cached selector first and returns without touching node.selectors", () => {
+    // Cached selector points at #go; node.selectors[0] (#name) would resolve a
+    // different element, so if the cache were ignored the wrong element wins.
+    const getCachedSelector = vi.fn().mockReturnValue("#go");
+    const onSelectorResolved = vi.fn();
+    const querySpy = vi.spyOn(document, "querySelector");
+
+    const handler = vi.fn();
+    document.querySelector("#go")!.addEventListener("click", handler);
+    querySpy.mockClear();
+
+    // node.selectors deliberately point elsewhere to prove they were not used.
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Go", selectors: ["#name"] },
+    ];
+
+    const result = clickElement(0, nodes, {
+      getCachedSelector,
+      onSelectorResolved,
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(handler).toHaveBeenCalledOnce();
+    // Cached selector fired the resolution callback with the cached value.
+    expect(onSelectorResolved).toHaveBeenCalledExactlyOnceWith("::button::Go", "#go");
+    // Only the cached selector was queried — node.selectors[0] never reached.
+    expect(querySpy).toHaveBeenCalledExactlyOnceWith("#go");
+
+    querySpy.mockRestore();
+  });
+
+  it("falls through to node.selectors transparently when the cached selector is stale", () => {
+    // Cached selector is dead; node.selectors[0] still resolves. The miss is
+    // invisible to the caller — the action still succeeds.
+    const getCachedSelector = vi.fn().mockReturnValue("#stale");
+    const onSelectorResolved = vi.fn();
+    const evictCachedSelector = vi.fn();
+
+    const handler = vi.fn();
+    document.querySelector("#go")!.addEventListener("click", handler);
+
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Go", selectors: ["#go"] },
+    ];
+
+    const result = clickElement(0, nodes, {
+      getCachedSelector,
+      onSelectorResolved,
+      evictCachedSelector,
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(handler).toHaveBeenCalledOnce();
+    // The winning node selector — not the stale cached one — is reported.
+    expect(onSelectorResolved).toHaveBeenCalledExactlyOnceWith("::button::Go", "#go");
+    // A transparent miss must NOT evict — the entry is replaced via the write hook.
+    expect(evictCachedSelector).not.toHaveBeenCalled();
+  });
+
+  it("evicts exactly once when the cached selector and every node selector are stale", () => {
+    document.body.innerHTML = "";
+    const getCachedSelector = vi.fn().mockReturnValue("#stale-cached");
+    const evictCachedSelector = vi.fn();
+
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Go", selectors: ["#gone", "#also-gone"] },
+    ];
+
+    const result = clickElement(0, nodes, {
+      getCachedSelector,
+      evictCachedSelector,
+    });
+
+    expect(result).toMatchObject({ ok: false, stale: true });
+    // Evicted once for the node identity — not once per failed candidate.
+    expect(evictCachedSelector).toHaveBeenCalledExactlyOnceWith("::button::Go");
+  });
+
+  it("does not evict on the all-stale path when no cached selector was present", () => {
+    document.body.innerHTML = "";
+    const getCachedSelector = vi.fn().mockReturnValue(undefined);
+    const evictCachedSelector = vi.fn();
+
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Go", selectors: ["#gone"] },
+    ];
+
+    const result = clickElement(0, nodes, {
+      getCachedSelector,
+      evictCachedSelector,
+    });
+
+    expect(result).toMatchObject({ ok: false, stale: true });
+    expect(evictCachedSelector).not.toHaveBeenCalled();
+  });
+});
+
 describe("typeInElement", () => {
   it("sets the value and dispatches input + change", () => {
     const input = document.querySelector("#name") as HTMLInputElement;

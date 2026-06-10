@@ -109,6 +109,26 @@ describe("SelectorCache — evict", () => {
     await cache.evict(ORIGIN, ID1); // ID1 never set
     expect(cache.get(ORIGIN, ID2)).toBe(SEL2);
   });
+
+  it("stale-eviction: set → get → evict leaves no resurrection and spares siblings", async () => {
+    // Mirrors the resolveElement all-stale path: a learned selector goes stale,
+    // gets evicted, and must not reappear on a later read while sibling entries
+    // for other identities stay intact.
+    const cache = new SelectorCache(makeMemAdapter());
+    await cache.set(ORIGIN, ID1, SEL1);
+    await cache.set(ORIGIN, ID2, SEL2);
+
+    // Read back the now-stale selector (the read path queries it first).
+    expect(cache.get(ORIGIN, ID1)).toBe(SEL1);
+
+    // All candidates failed → resolveElement calls evict for this identity.
+    await cache.evict(ORIGIN, ID1);
+
+    // Subsequent read for the same identity must miss — no resurrection.
+    expect(cache.get(ORIGIN, ID1)).toBeUndefined();
+    // A different identity's entry is untouched by the eviction.
+    expect(cache.get(ORIGIN, ID2)).toBe(SEL2);
+  });
 });
 
 // ---------------------------------------------------------------------------

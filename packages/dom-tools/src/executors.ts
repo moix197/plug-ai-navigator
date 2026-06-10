@@ -53,7 +53,10 @@ function resolveElement(
   const identity = `${node.landmark ?? ""}::${node.role}::${node.name}`;
 
   // Try the cached selector first, if a read-injection callback is provided.
+  // Track whether a cached selector was actually present so we only evict on
+  // the all-stale terminal path when there is something to evict.
   const cachedSel = callbacks?.getCachedSelector?.(identity);
+  const hadCachedSelector = cachedSel !== undefined;
   if (cachedSel) {
     const el = document.querySelector(cachedSel);
     if (el) {
@@ -78,7 +81,11 @@ function resolveElement(
     return { element: recovered, winningSelector: node.selectors[0] ?? "" };
   }
 
-  callbacks?.evictCachedSelector?.(identity);
+  // Every candidate failed — the cached selector (if any) and the whole
+  // node.selectors chain and landmark recovery. Evict the cache entry exactly
+  // once, and only when a cached selector was actually present, so stale data
+  // does not persist across navigations.
+  if (hadCachedSelector) callbacks?.evictCachedSelector?.(identity);
   return {
     ok: false,
     stale: true,
