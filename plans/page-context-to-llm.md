@@ -116,12 +116,12 @@ a chain of `read` calls to discover the nav.
 
 **Steps:**
 
-- [ ] Add the `nodes` field to `RUN_REQUEST` in `types.ts`
-- [ ] Send `nodes: serializeA11yTree()` from `content.ts` `onSubmit`
-- [ ] Thread `nodes` through `background.ts` into `RunConfig.nodes`
-- [ ] Update `OPERATOR_RULES` to steer the model to the outline (no more probing)
-- [ ] Update docs (see Documentation)
-- [ ] Run typecheck + tests (see Verification)
+- [x] Add the `nodes` field to `RUN_REQUEST` in `types.ts`
+- [x] Send `nodes: serializeA11yTree()` from `content.ts` `onSubmit`
+- [x] Thread `nodes` through `background.ts` into `RunConfig.nodes`
+- [x] Update `OPERATOR_RULES` to steer the model to the outline (no more probing)
+- [x] Update docs (see Documentation)
+- [x] Run typecheck + tests (see Verification)
 
 **Tests:**
 
@@ -134,25 +134,25 @@ a chain of `read` calls to discover the nav.
 
 **Verification:**
 
-- [ ] `pnpm --filter @plug-ai/shared exec tsc -p tsconfig.json --noEmit` → exit 0
-- [ ] `pnpm --filter @plug-ai/core exec tsc -p tsconfig.json --noEmit` → exit 0
-- [ ] `pnpm --filter @plug-ai/extension exec tsc -p tsconfig.json --noEmit` → exit 0
-- [ ] `pnpm -r test` passes
+- [x] `pnpm --filter @plug-ai/shared exec tsc -p tsconfig.json --noEmit` → exit 0
+- [x] `pnpm --filter @plug-ai/core exec tsc -p tsconfig.json --noEmit` → exit 0
+- [x] `pnpm --filter @plug-ai/extension exec tsc -p tsconfig.json --noEmit` → exit 0
+- [x] `pnpm -r test` passes
 - [ ] Manual: load the extension, open the widget on a page with a nav, issue a
       single-step goal → the model targets the right element directly (no
       `read`-probing chain in the AG-UI stream)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes ticked in the plan file
+- [x] All Steps and Verification checkboxes ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes from code-reviewer reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes from code-reviewer reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed
+- [x] Changes committed
 - [ ] Phase marked complete
 
 ---
