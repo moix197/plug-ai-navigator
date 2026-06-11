@@ -321,23 +321,53 @@ function buildSystemPrompt(nodes: AccessibilityNode[]): string {
   return [OPERATOR_RULES, renderPageContext(nodes)].join("\n");
 }
 
+/** Group header for nodes without a landmark ancestor. */
+const DEFAULT_REGION = "page";
+
 /**
  * Render the page outline fenced inside the untrusted `<page_context>`
  * delimiters. The single source of truth for the outline, used both by the
  * initial system prompt and by each post-action tool result (re-observation).
- * Node strings are sanitized so injected text cannot forge the close tag.
+ * Nodes are grouped under their `landmark` region header (ungrouped nodes fall
+ * under `page`) so the model can reason about "the nav" vs "the main content" as
+ * coherent blocks. All strings are sanitized — region headers included — so
+ * injected text cannot forge the close tag and escape the block.
  */
 function renderPageContext(nodes: AccessibilityNode[]): string {
-  const outline = nodes.map(formatNode).join("\n");
+  const outline = renderRegions(groupByRegion(nodes));
   return [PAGE_CONTEXT_OPEN, outline, PAGE_CONTEXT_CLOSE].join("\n");
 }
 
 /**
- * One outline line: index, role, name, the primary selector, any value/state
- * annotations, and a trailing landmark hint when set. Only `selectors[0]` (the
- * best candidate) is rendered — the model never sees the fallback chain. The
- * landmark (e.g. `(form: Login)`) disambiguates same-named elements in
- * different regions.
+ * Bucket nodes by their landmark region, preserving first-seen region order and
+ * node order within each region. Nodes with no `landmark` fall under
+ * {@link DEFAULT_REGION}.
+ */
+function groupByRegion(nodes: AccessibilityNode[]): Map<string, AccessibilityNode[]> {
+  const regions = new Map<string, AccessibilityNode[]>();
+  for (const node of nodes) {
+    const region = node.landmark ?? DEFAULT_REGION;
+    const bucket = regions.get(region);
+    if (bucket) bucket.push(node);
+    else regions.set(region, [node]);
+  }
+  return regions;
+}
+
+/** Emit one sanitized region header followed by its nodes' outline lines. */
+function renderRegions(regions: Map<string, AccessibilityNode[]>): string {
+  const blocks: string[] = [];
+  for (const [region, nodes] of regions) {
+    blocks.push(sanitize(region), ...nodes.map(formatNode));
+  }
+  return blocks.join("\n");
+}
+
+/**
+ * One outline line: index, role, name, the primary selector, and any value/state
+ * annotations. Only `selectors[0]` (the best candidate) is rendered — the model
+ * never sees the fallback chain. The landmark is not repeated here; it is the
+ * region header the node is rendered under (see {@link renderPageContext}).
  */
 function formatNode(n: AccessibilityNode): string {
   const parts = [`[${n.index}] ${sanitize(n.role)} "${sanitize(n.name)}"`];
@@ -347,7 +377,6 @@ function formatNode(n: AccessibilityNode): string {
   if (n.state?.disabled) parts.push("disabled");
   if (n.state?.checked) parts.push("checked");
   if (n.state?.expanded) parts.push("expanded");
-  if (n.landmark) parts.push(`(${sanitize(n.landmark)})`);
   return parts.join(" ");
 }
 

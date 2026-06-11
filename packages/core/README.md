@@ -296,13 +296,20 @@ combined with the confirm gate, injected instructions cannot auto-fire.
 
 `buildSystemPrompt(config.nodes)` renders the `<page_context>` outline from the
 `AccessibilityNode[]` supplied on `RunConfig.nodes` (the serialized tree the
-content script sends on `RUN_REQUEST`). Each node becomes one line — index, role,
-label, primary selector, and any value/state/landmark annotations — so the model
-sees every interactive element up front. The operator rules direct the model to
-pick the target directly from the outline by index rather than probing elements
-one at a time. When `nodes` is empty the `<page_context>` block is still emitted
-but holds no outline lines.
+content script sends on `RUN_REQUEST`). The outline is **grouped by page region**:
+nodes are bucketed under their `landmark` header (e.g. `nav: Site navigation`,
+`form: Login`, `main`), and nodes with no landmark fall under a default `page`
+group. Each node becomes one line beneath its header — index, role, label,
+primary selector, and any value/state annotations (the landmark is the header, no
+longer repeated per line). Grouping lets the model reason about "the nav" vs "the
+main content" as coherent blocks and disambiguates same-named elements in
+different regions. The operator rules direct the model to pick the target
+directly from the outline by index rather than probing elements one at a time.
+When `nodes` is empty the `<page_context>` block is still emitted but holds no
+outline lines.
 
 The fenced outline itself is rendered by `renderPageContext(nodes)` — the single
 source of truth shared by both `buildSystemPrompt` (initial prompt) and the
-post-action tool result (re-observation; see *Re-observation* above).
+post-action tool result (re-observation; see *Re-observation* above). Region
+headers are sanitized along with every other page-supplied string, so a malicious
+landmark cannot forge the closing delimiter and escape the block.

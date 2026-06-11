@@ -697,7 +697,7 @@ describe("buildSystemPrompt outline", () => {
     expect(prompt).not.toContain("nth-of-type");
   });
 
-  it("appends a landmark annotation when the node has one, and nothing when absent", async () => {
+  it("groups nodes under their landmark region header, ungrouped under the default", async () => {
     const nodes: AccessibilityNode[] = [
       {
         index: 0,
@@ -710,10 +710,38 @@ describe("buildSystemPrompt outline", () => {
     ];
     const prompt = await captureSystemPrompt(nodes);
 
-    expect(prompt).toContain('[0] button "Submit" selector="#submit" (form: Login)');
-    // A node without a landmark gets no annotation.
-    expect(prompt).toContain('[1] button "Cancel" selector="#cancel"');
-    expect(prompt).not.toContain('"Cancel" selector="#cancel" (');
+    // The region header is emitted, then the node beneath it — no per-line
+    // landmark annotation (the header replaces it).
+    expect(prompt).toContain("form: Login\n[0] button \"Submit\" selector=\"#submit\"");
+    expect(prompt).not.toContain('selector="#submit" (form: Login)');
+    // A node without a landmark falls under the default `page` group.
+    expect(prompt).toContain('page\n[1] button "Cancel" selector="#cancel"');
+  });
+
+  it("disambiguates same-named nodes in different regions by their group", async () => {
+    const nodes: AccessibilityNode[] = [
+      {
+        index: 0,
+        role: "link",
+        name: "Home",
+        selectors: ["#nav-home"],
+        landmark: "nav: Site navigation",
+      },
+      {
+        index: 1,
+        role: "link",
+        name: "Home",
+        selectors: ["#main-home"],
+        landmark: "main",
+      },
+    ];
+    const prompt = await captureSystemPrompt(nodes);
+
+    // Each "Home" sits under its own region header.
+    expect(prompt).toContain(
+      'nav: Site navigation\n[0] link "Home" selector="#nav-home"',
+    );
+    expect(prompt).toContain('main\n[1] link "Home" selector="#main-home"');
   });
 
   it("builds the outline from config.nodes (one line per supplied node)", async () => {
