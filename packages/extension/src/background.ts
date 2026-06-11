@@ -89,7 +89,7 @@ class RunSession {
   private async start(
     goal: string,
     mode: RunMode,
-    nodes: AccessibilityNode[],
+    nodes?: AccessibilityNode[],
   ): Promise<void> {
     const config = await readProviderConfig();
     if (!config) {
