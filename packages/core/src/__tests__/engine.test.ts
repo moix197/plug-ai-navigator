@@ -615,4 +615,28 @@ describe("buildSystemPrompt outline", () => {
     expect(prompt).toContain('[1] button "Cancel" selector="#cancel"');
     expect(prompt).not.toContain('"Cancel" selector="#cancel" (');
   });
+
+  it("builds the outline from config.nodes (one line per supplied node)", async () => {
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Login", selectors: ["#login"] },
+      { index: 1, role: "link", name: "Sign up", selectors: ["#signup"] },
+    ];
+    const prompt = await captureSystemPrompt(nodes);
+
+    expect(prompt).toContain('[0] button "Login" selector="#login"');
+    expect(prompt).toContain('[1] link "Sign up" selector="#signup"');
+  });
+
+  it("renders an empty <page_context> when nodes is empty", async () => {
+    const prompt = await captureSystemPrompt([]);
+
+    const open = '<page_context untrusted="true">';
+    const close = "</page_context>";
+    const block = prompt.slice(
+      prompt.indexOf(open) + open.length,
+      prompt.indexOf(close),
+    );
+    // No outline lines — the fenced block holds only whitespace.
+    expect(block.trim()).toBe("");
+  });
 });

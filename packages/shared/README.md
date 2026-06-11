@@ -50,3 +50,7 @@ recognized landmark set).
 - `RunMode` — autonomy level for a run (`manual` | `auto`).
 - `AgUiEvent` — the AG-UI event stream the Engine emits via `onEvent`.
 - `RunRequest` / `RunResponse` — port message shapes (content ↔ background).
+  `RunRequest`'s `RUN_REQUEST` variant carries `nodes: AccessibilityNode[]` —
+  the serialized accessibility tree captured at submit time, which the engine
+  renders as the initial `<page_context>` outline so the model sees the page up
+  front instead of probing element-by-element.

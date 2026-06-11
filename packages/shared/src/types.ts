@@ -134,6 +134,13 @@ export type RunRequest =
       goal: string;
       mode: RunMode;
       /**
+       * The page's serialized accessibility tree, captured at submit time. The
+       * engine renders it as the initial `<page_context>` outline so the model
+       * sees every interactive element (label + index) up front instead of
+       * probing element-by-element.
+       */
+      nodes: AccessibilityNode[];
+      /**
        * Whether the chosen model supports tool calling, when known. The
        * background worker resolves it from `ModelInfo`; absent means "assume
        * capable" (e.g. a free-text model id).

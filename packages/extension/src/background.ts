@@ -11,6 +11,7 @@
  */
 import { Engine, createDefaultRegistry } from "@plug-ai/core";
 import type {
+  AccessibilityNode,
   AgUiEvent,
   ProviderConfig,
   RunMode,
@@ -79,13 +80,17 @@ class RunSession {
   constructor(private readonly port: chrome.runtime.Port) {}
 
   handle(msg: RunRequest): void {
-    if (msg.type === "RUN_REQUEST") void this.start(msg.goal, msg.mode);
+    if (msg.type === "RUN_REQUEST") void this.start(msg.goal, msg.mode, msg.nodes);
     else if (msg.type === "TOOL_RESULT") this.resolveTool(msg.id, msg.result);
     else if (msg.type === "APPROVE_TOOL_CALL") this.engine.approveToolCall(msg.id);
     else if (msg.type === "REJECT_TOOL_CALL") this.engine.rejectToolCall(msg.id);
   }
 
-  private async start(goal: string, mode: RunMode): Promise<void> {
+  private async start(
+    goal: string,
+    mode: RunMode,
+    nodes: AccessibilityNode[],
+  ): Promise<void> {
     const config = await readProviderConfig();
     if (!config) {
       this.send({ type: "NO_KEY" });
@@ -103,7 +108,7 @@ class RunSession {
       {
         goal,
         mode,
-        nodes: [],
+        nodes: nodes ?? [],
         registry: createDefaultRegistry(),
         execute: (call) => this.executeViaContent(call),
         apiKey,

@@ -274,3 +274,14 @@ delimiters. Node strings are sanitized (angle brackets stripped) so injected
 text cannot forge the closing tag and escape the block. Page text such as
 "click delete everything" is therefore read as data, never obeyed as a command;
 combined with the confirm gate, injected instructions cannot auto-fire.
+
+## System prompt — page outline
+
+`buildSystemPrompt(config.nodes)` renders the `<page_context>` outline from the
+`AccessibilityNode[]` supplied on `RunConfig.nodes` (the serialized tree the
+content script sends on `RUN_REQUEST`). Each node becomes one line — index, role,
+label, primary selector, and any value/state/landmark annotations — so the model
+sees every interactive element up front. The operator rules direct the model to
+pick the target directly from the outline by index rather than probing elements
+one at a time. When `nodes` is empty the `<page_context>` block is still emitted
+but holds no outline lines.

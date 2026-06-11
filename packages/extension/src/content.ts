@@ -100,6 +100,7 @@ function toggleWidget(): void {
         type: "RUN_REQUEST",
         goal,
         mode,
+        nodes: serializeA11yTree(),
         ...(supportsTools !== undefined ? { supportsTools } : {}),
       }),
     onOpenOptions: () => chrome.runtime.openOptionsPage(),

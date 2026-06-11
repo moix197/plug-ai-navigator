@@ -108,3 +108,13 @@ content.ts  ──RUN_REQUEST/TOOL_RESULT──▶  background.ts  ──HTTPS�
 `content.ts` executes tool calls against the DOM and relays results; it never
 requests or receives credentials. Verified at build time: the content bundle
 contains zero references to any API key or `provider_config`.
+
+### Page outline on `RUN_REQUEST`
+
+When the user submits a goal, `content.ts` serializes the page's accessibility
+tree (`serializeA11yTree()`) and attaches it as `nodes` on the `RUN_REQUEST`
+port message. The background worker threads those `nodes` straight into
+`RunConfig.nodes` (defaulting to `[]` if absent), and the engine renders them as
+the initial `<page_context>` outline in its system prompt. This is why the model
+can target the right element by index directly instead of probing the page one
+element at a time.

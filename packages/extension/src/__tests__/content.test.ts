@@ -11,6 +11,18 @@
  * module scope.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { serializeA11yTree } from "@plug-ai/dom-tools";
+
+// ---------------------------------------------------------------------------
+// @plug-ai/ui mock — capture the WidgetConfig handed to mountWidget so a test
+// can invoke its onSubmit callback directly. Must be hoisted before content.ts
+// imports mountWidget.
+// ---------------------------------------------------------------------------
+
+const mountWidgetMock = vi.fn((_config: unknown) => undefined);
+vi.mock("@plug-ai/ui", () => ({
+  mountWidget: (config: unknown) => mountWidgetMock(config),
+}));
 
 // ---------------------------------------------------------------------------
 // chrome stub — must happen before any import that touches chrome.*
@@ -50,12 +62,19 @@ function makeStorageArea(): StorageArea {
 
 const syncStore = makeStorageArea();
 
+// Capture the TOGGLE_WIDGET message listener registered at module scope.
+let toggleListener: ((msg: { type?: string }) => void) | undefined;
+
 vi.stubGlobal("chrome", {
   storage: {
     sync: syncStore,
   },
   runtime: {
-    onMessage: { addListener: vi.fn() },
+    onMessage: {
+      addListener: (fn: (msg: { type?: string }) => void) => {
+        toggleListener = fn;
+      },
+    },
     connect: vi.fn(),
     openOptionsPage: vi.fn(),
   },
@@ -147,5 +166,46 @@ describe("content.ts — selector-cache vertical slice", () => {
 
     expect(result.ok).toBe(false);
     expect(result.error).toMatch(/unknown tool/i);
+  });
+});
+
+describe("content.ts — onSubmit posts RUN_REQUEST with the serialized tree", () => {
+  beforeEach(() => {
+    syncStore.data = {};
+    document.body.innerHTML = "";
+    mountWidgetMock.mockReset();
+  });
+
+  it("includes nodes equal to the serialized a11y tree in the posted RUN_REQUEST", () => {
+    // A page with a discoverable interactive element so the tree is non-empty.
+    document.body.innerHTML = `<button id="login" aria-label="Login">Login</button>`;
+
+    // Stub the port that chrome.runtime.connect returns; capture postMessage.
+    const posted: unknown[] = [];
+    const port = {
+      postMessage: (msg: unknown) => posted.push(msg),
+      disconnect: vi.fn(),
+      onMessage: { addListener: vi.fn() },
+      onDisconnect: { addListener: vi.fn() },
+    };
+    (chrome.runtime.connect as ReturnType<typeof vi.fn>).mockReturnValue(port);
+
+    // Toggle the widget (mounts it) via the captured TOGGLE_WIDGET listener.
+    toggleListener?.({ type: "TOGGLE_WIDGET" });
+
+    // mountWidget received the WidgetConfig — grab its onSubmit.
+    expect(mountWidgetMock).toHaveBeenCalledOnce();
+    const config = mountWidgetMock.mock.calls[0]?.[0] as {
+      onSubmit: (goal: string, mode: "manual" | "auto") => void;
+    };
+
+    config.onSubmit("click Login", "manual");
+
+    const runRequest = posted.find(
+      (m): m is { type: string; nodes: unknown } =>
+        typeof m === "object" && m !== null && (m as { type?: string }).type === "RUN_REQUEST",
+    );
+    expect(runRequest).toBeDefined();
+    expect(runRequest!.nodes).toEqual(serializeA11yTree());
   });
 });
