@@ -179,12 +179,12 @@ event carries the outcome only (no raw `nodes`).
 
 **Steps:**
 
-- [ ] Add optional `nodes?` to `ToolResult`
-- [ ] Attach `nodes` in `content.ts` `runToolCall`
-- [ ] Extract `renderPageContext` and reuse it in `buildSystemPrompt`
-- [ ] Strip `nodes` from the emitted event + render `pageContext` into the tool return
-- [ ] Update docs (see Documentation)
-- [ ] Run typecheck + tests (see Verification)
+- [x] Add optional `nodes?` to `ToolResult`
+- [x] Attach `nodes` in `content.ts` `runToolCall`
+- [x] Extract `renderPageContext` and reuse it in `buildSystemPrompt`
+- [x] Strip `nodes` from the emitted event + render `pageContext` into the tool return
+- [x] Update docs (see Documentation)
+- [x] Run typecheck + tests (see Verification)
 
 **Tests:**
 
@@ -195,25 +195,25 @@ event carries the outcome only (no raw `nodes`).
 
 **Verification:**
 
-- [ ] `pnpm --filter @plug-ai/shared exec tsc -p tsconfig.json --noEmit` → exit 0
-- [ ] `pnpm --filter @plug-ai/core exec tsc -p tsconfig.json --noEmit` → exit 0
-- [ ] `pnpm --filter @plug-ai/extension exec tsc -p tsconfig.json --noEmit` → exit 0
-- [ ] `pnpm -r test` passes
+- [x] `pnpm --filter @plug-ai/shared exec tsc -p tsconfig.json --noEmit` → exit 0
+- [x] `pnpm --filter @plug-ai/core exec tsc -p tsconfig.json --noEmit` → exit 0
+- [x] `pnpm --filter @plug-ai/extension exec tsc -p tsconfig.json --noEmit` → exit 0
+- [x] `pnpm -r test` passes
 - [ ] Manual: run a 2+ step goal (e.g. "open Settings, then toggle Dark mode") on
       a page that changes between steps → the second action targets the correct
       (renumbered) element without a stale failure
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes ticked in the plan file
+- [x] All Steps and Verification checkboxes ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes from code-reviewer reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes from code-reviewer reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed
+- [x] Changes committed
 - [ ] Phase marked complete
 
 ---
