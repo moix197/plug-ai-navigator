@@ -93,6 +93,16 @@ Winning CSS selectors learned from successful tool actions (click, type, select)
 
 Cross-navigation reuse and stale eviction are implemented in C04. Within a single page load, a selector learned from one successful action is reused by the next action on the same node.
 
+### Post-action re-observation (`runToolCall` attaches `nodes`)
+
+`runToolCall` serializes the accessibility tree **once** per call: the handler
+resolves the call against that tree, and the same tree rides back on the
+`ToolResult` as `nodes` (`{ ...handler(call, nodes), nodes }`). The engine renders
+those nodes into a refreshed `<page_context>` outline for the model and strips
+them before emitting the AG-UI `TOOL_CALL_RESULT` event — so the widget sees the
+outcome only. The unknown-tool error path returns no handler and therefore no
+`nodes`.
+
 ## Key isolation (security)
 
 Provider credentials are read **only** in the background service worker

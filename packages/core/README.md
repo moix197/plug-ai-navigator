@@ -36,6 +36,23 @@ Tool execution is **not** performed by the engine. Each tool's `execute` emits
 `TOOL_CALL_RESULT`. This lets the DOM-touching work happen in the content
 script while the engine runs in the background worker.
 
+### Re-observation: refreshed outline per tool result
+
+After an action mutates the page the content script re-serializes the tree and
+rides it back on the `ToolResult` as `nodes`. The engine then splits two ways so
+a multi-step goal stays oriented across page changes:
+
+- **Emitted AG-UI event** — `nodes` are stripped; `TOOL_CALL_RESULT` carries the
+  outcome only (`ok`/`error`/`stale`/`value`). The widget never sees raw nodes.
+- **Value returned to the AI SDK** — `nodes` are rendered into a fresh
+  `<page_context>` outline (via `renderPageContext`, the same renderer
+  `buildSystemPrompt` uses) and attached as `pageContext`, so the model plans its
+  next action against current indices instead of stale ones from the initial
+  prompt.
+
+Stale-retry operates on the full `ToolResult` (incl. `nodes`); only the final
+`execute` return strips and renders.
+
 ### Tool-capability warning (`supportsTools`)
 
 `RunConfig` takes an optional `supportsTools?: boolean`. The background worker
@@ -285,3 +302,7 @@ sees every interactive element up front. The operator rules direct the model to
 pick the target directly from the outline by index rather than probing elements
 one at a time. When `nodes` is empty the `<page_context>` block is still emitted
 but holds no outline lines.
+
+The fenced outline itself is rendered by `renderPageContext(nodes)` — the single
+source of truth shared by both `buildSystemPrompt` (initial prompt) and the
+post-action tool result (re-observation; see *Re-observation* above).

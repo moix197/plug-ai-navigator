@@ -15,6 +15,13 @@ import type { Tool, ToolRegistry } from "./toolRegistry.js";
 /** Async delegate that runs a tool call against the live DOM (content-side). */
 export type ToolExecutor = (call: ToolCall) => Promise<ToolResult>;
 
+/**
+ * What a tool returns to the AI SDK: the {@link ToolResult} outcome plus an
+ * optional refreshed `<page_context>` outline rendered from the post-action
+ * `nodes`. The raw `nodes` are stripped here so only the model sees the outline.
+ */
+type ToolOutput = ToolResult & { pageContext?: string };
+
 /** Sink for AG-UI events produced during a run. */
 export type EventSink = (event: AgUiEvent) => void;
 
@@ -201,15 +208,19 @@ export class Engine {
     return tool({
       description: def.description,
       inputSchema: def.schema as z.ZodType<Record<string, unknown>>,
-      execute: async (args, { toolCallId }): Promise<ToolResult> => {
+      execute: async (args, { toolCallId }): Promise<ToolOutput> => {
         const call: ToolCall = {
           id: toolCallId,
           name: def.name as ToolName,
           args,
         };
         const result = await this.runGatedTool(call, def, config, onEvent);
-        onEvent(agui.toolCallResult(call.id, result));
-        return result;
+        // Strip the re-serialized tree before it reaches the AG-UI event; the
+        // widget sees the outcome only. The model instead gets a refreshed
+        // outline so its next action plans against current indices.
+        const { nodes, ...rest } = result;
+        onEvent(agui.toolCallResult(call.id, rest));
+        return nodes ? { ...rest, pageContext: renderPageContext(nodes) } : rest;
       },
     });
   }
@@ -307,13 +318,18 @@ const PAGE_CONTEXT_CLOSE = "</page_context>";
  * injected text cannot close the delimiter and escape the block.
  */
 function buildSystemPrompt(nodes: AccessibilityNode[]): string {
+  return [OPERATOR_RULES, renderPageContext(nodes)].join("\n");
+}
+
+/**
+ * Render the page outline fenced inside the untrusted `<page_context>`
+ * delimiters. The single source of truth for the outline, used both by the
+ * initial system prompt and by each post-action tool result (re-observation).
+ * Node strings are sanitized so injected text cannot forge the close tag.
+ */
+function renderPageContext(nodes: AccessibilityNode[]): string {
   const outline = nodes.map(formatNode).join("\n");
-  return [
-    OPERATOR_RULES,
-    PAGE_CONTEXT_OPEN,
-    outline,
-    PAGE_CONTEXT_CLOSE,
-  ].join("\n");
+  return [PAGE_CONTEXT_OPEN, outline, PAGE_CONTEXT_CLOSE].join("\n");
 }
 
 /**

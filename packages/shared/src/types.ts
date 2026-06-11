@@ -77,6 +77,13 @@ export interface ToolResult {
   stale?: boolean;
   /** Returned by `read`: the accessible name/value of the target node. */
   value?: string;
+  /**
+   * Post-action re-serialized accessibility tree, attached by the content
+   * script so the engine can render a refreshed `<page_context>` outline into
+   * the model-facing tool output. The engine strips this before emitting the
+   * AG-UI `TOOL_CALL_RESULT` event — it never reaches the widget.
+   */
+  nodes?: AccessibilityNode[];
 }
 
 /**

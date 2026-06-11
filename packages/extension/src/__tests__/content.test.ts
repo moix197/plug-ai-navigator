@@ -167,6 +167,30 @@ describe("content.ts — selector-cache vertical slice", () => {
     expect(result.ok).toBe(false);
     expect(result.error).toMatch(/unknown tool/i);
   });
+
+  it("attaches the serialized tree as nodes on a successful click result", () => {
+    document.body.innerHTML = `<button id="btn" aria-label="Go">Go</button>`;
+
+    const result = runToolCall({
+      id: "tc-5",
+      name: "click" as const,
+      args: { index: 0 },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.nodes).toEqual(serializeA11yTree());
+  });
+
+  it("does not attach nodes when no handler matches (unknown tool)", () => {
+    const result = runToolCall({
+      id: "tc-6",
+      name: "unknown" as unknown as "click",
+      args: {},
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.nodes).toBeUndefined();
+  });
 });
 
 describe("content.ts — onSubmit posts RUN_REQUEST with the serialized tree", () => {

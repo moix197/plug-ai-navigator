@@ -144,7 +144,10 @@ function handleResponse(port: chrome.runtime.Port, msg: RunResponse): void {
 export function runToolCall(call: ToolCall): ToolResult {
   const handler = TOOL_DISPATCH[call.name];
   if (!handler) return { ok: false, error: `Unknown tool ${call.name}` };
-  return handler(call, serializeA11yTree());
+  // Serialize once: the handler resolves the call against this tree, and the
+  // same tree rides back on the result so the engine can refresh the outline.
+  const nodes = serializeA11yTree();
+  return { ...handler(call, nodes), nodes };
 }
 
 const TOOL_DISPATCH: Record<

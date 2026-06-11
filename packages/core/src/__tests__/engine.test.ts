@@ -144,6 +144,106 @@ describe("Engine.run", () => {
     expect(result).toMatchObject({ id: "call-1", result: { ok: false } });
   });
 
+  it("returns a refreshed pageContext to the AI SDK when the result carries nodes", async () => {
+    const events: AgUiEvent[] = [];
+    const seen: unknown[] = [];
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Save", selectors: ["#save"] },
+    ];
+    const execute = vi.fn(
+      async (): Promise<ToolResult> => ({ ok: true, nodes }),
+    );
+
+    await new Engine().run(
+      {
+        goal: "click then re-observe",
+        mode: "auto",
+        nodes: NODES,
+        registry: createDefaultRegistry(),
+        execute,
+        apiKey: "k",
+        streamTextFn: fakeStreamText((r) => seen.push(r)),
+      },
+      collect(events),
+    );
+
+    // The value handed back to the model carries the refreshed outline string.
+    const output = seen[0] as { ok: boolean; pageContext?: string; nodes?: unknown };
+    expect(output.ok).toBe(true);
+    expect(output.pageContext).toContain('[0] button "Save" selector="#save"');
+    expect(output.pageContext).toContain('<page_context untrusted="true">');
+    // The raw nodes never reach the model output.
+    expect(output.nodes).toBeUndefined();
+  });
+
+  it("strips nodes from the emitted TOOL_CALL_RESULT event", async () => {
+    const events: AgUiEvent[] = [];
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "link", name: "Home", selectors: ["#home"] },
+    ];
+    const execute = vi.fn(
+      async (): Promise<ToolResult> => ({ ok: true, nodes }),
+    );
+
+    await new Engine().run(
+      {
+        goal: "click",
+        mode: "auto",
+        nodes: NODES,
+        registry: createDefaultRegistry(),
+        execute,
+        apiKey: "k",
+        streamTextFn: fakeStreamText(),
+      },
+      collect(events),
+    );
+
+    const result = events.find((e) => e.type === "TOOL_CALL_RESULT");
+    expect(result).toMatchObject({ id: "call-1", result: { ok: true } });
+    expect((result as { result: ToolResult }).result.nodes).toBeUndefined();
+  });
+
+  it("stale-retry still works when intermediate results carry nodes", async () => {
+    const events: AgUiEvent[] = [];
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Retry", selectors: ["#retry"] },
+    ];
+    // Both the stale attempt and the success carry a re-serialized tree.
+    const harness = contentHarness([
+      { ok: false, stale: true, nodes },
+      { ok: true, nodes },
+    ]);
+    const seen: unknown[] = [];
+    const onEvent = (e: AgUiEvent) => {
+      events.push(e);
+      harness.onEvent(e);
+    };
+
+    await runWithDeadlockGuard(
+      new Engine().run(
+        {
+          goal: "click the first button",
+          mode: "auto",
+          nodes: NODES,
+          registry: createDefaultRegistry(),
+          execute: harness.execute,
+          apiKey: "k",
+          streamTextFn: fakeStreamText((r) => seen.push(r)),
+        },
+        onEvent,
+      ),
+    );
+
+    // One confirmed per attempt; the run completes despite nodes on each result.
+    expect(events.filter((e) => e.type === "TOOL_CALL_CONFIRMED")).toHaveLength(2);
+    const result = events.find((e) => e.type === "TOOL_CALL_RESULT");
+    expect(result).toMatchObject({ result: { ok: true } });
+    expect((result as { result: ToolResult }).result.nodes).toBeUndefined();
+    // The final value returned to the model carries the refreshed outline.
+    const output = seen[0] as { ok: boolean; pageContext?: string };
+    expect(output.pageContext).toContain('[0] button "Retry" selector="#retry"');
+  });
+
   it("Manual mode: emits TOOL_CALL_PENDING and blocks until approveToolCall resolves", async () => {
     const events: AgUiEvent[] = [];
     let executed = false;
