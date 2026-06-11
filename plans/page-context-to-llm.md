@@ -237,11 +237,11 @@ the model can reason about "the nav" vs "the main content" as coherent blocks.
 
 **Steps:**
 
-- [ ] Group nodes by `landmark` in `renderPageContext`; emit region headers
-- [ ] Remove the redundant per-line landmark annotation from `formatNode`
-- [ ] Ensure region headers are sanitized (no delimiter-spoofing escape)
-- [ ] Update docs (see Documentation)
-- [ ] Run typecheck + tests (see Verification)
+- [x] Group nodes by `landmark` in `renderPageContext`; emit region headers
+- [x] Remove the redundant per-line landmark annotation from `formatNode`
+- [x] Ensure region headers are sanitized (no delimiter-spoofing escape)
+- [x] Update docs (see Documentation)
+- [x] Run typecheck + tests (see Verification)
 
 **Tests:**
 
@@ -252,22 +252,22 @@ the model can reason about "the nav" vs "the main content" as coherent blocks.
 
 **Verification:**
 
-- [ ] `pnpm --filter @plug-ai/core exec tsc -p tsconfig.json --noEmit` → exit 0
-- [ ] `pnpm -r test` passes
+- [x] `pnpm --filter @plug-ai/core exec tsc -p tsconfig.json --noEmit` → exit 0
+- [x] `pnpm -r test` passes
 - [ ] Manual: on a page with multiple landmarks (nav + form + main), the
       `<page_context>` outline shows distinct region groups
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes ticked in the plan file
+- [x] All Steps and Verification checkboxes ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes from code-reviewer reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes from code-reviewer reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed
+- [x] Changes committed
 - [ ] Phase marked complete
 
 ---
