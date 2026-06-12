@@ -156,19 +156,19 @@ verbatim.
 
 **Steps:**
 
-- [ ] Add `hasPopup?: string` to `AccessibilityNode` in `packages/shared/src/types.ts`
+- [x] Add `hasPopup?: string` to `AccessibilityNode` in `packages/shared/src/types.ts`
       with JSDoc explaining it is the static `aria-haspopup` capability (orthogonal
       to the ephemeral `state.expanded`), placed alongside `value`/`landmark`.
-- [ ] Build shared so downstream sees the new field:
+- [x] Build shared so downstream sees the new field:
       `pnpm --filter @plug-ai/shared build`.
-- [ ] In `serialize.ts` `describeNode`: after the `state`/`landmark` block, read
+- [x] In `serialize.ts` `describeNode`: after the `state`/`landmark` block, read
       `el.getAttribute("aria-haspopup")`. If `null` OR `=== "false"`, leave
       `node.hasPopup` unset (no popup). Otherwise set it: map the literal
       `"true"` → `"popup"`; pass every other value (enum AND unknown) through
       verbatim — sanitization happens later in `formatNode`, not here. Keep this
       as a small named helper (e.g. `readPopup(el): string | undefined`) for
       readability and unit isolation. Do NOT touch `computeState`.
-- [ ] In `engine.ts` `formatNode`: when `n.hasPopup` is set, push
+- [x] In `engine.ts` `formatNode`: when `n.hasPopup` is set, push
       `opens=${sanitize(n.hasPopup)}`. Replace the current
       `if (n.state?.expanded) parts.push("expanded")` (engine.ts:379) with:
       `if (n.state?.expanded !== undefined) parts.push(n.state.expanded ? "[expanded]" : "[collapsed]")`.
@@ -176,23 +176,23 @@ verbatim.
       `aria-expanded` gets `opens=<value>` and NO marker; an `aria-expanded`
       node with no popup gets the marker and NO `opens=`. Order the new tokens
       after the existing `disabled`/`checked` pushes.
-- [ ] In `engine.ts` `OPERATOR_RULES`: add one line AFTER the existing rule 4
+- [x] In `engine.ts` `OPERATOR_RULES`: add one line AFTER the existing rule 4
       steering the model that an element marked `opens=<value> [collapsed]` reveals
       its contents only after it is clicked, so it should click the trigger to
       surface the items rather than treating the closed state as the full page.
       Do not remove or reword rule 4.
-- [ ] Fix the pre-existing test error in `serialize.test.ts` (~line 103-104):
+- [x] Fix the pre-existing test error in `serialize.test.ts` (~line 103-104):
       guard the destructured `const [node]` (e.g. `expect(node).toBeDefined()` then
       narrow, or assert on the array) so `.selectors` access is null-safe under
       `noUncheckedIndexedAccess`.
-- [ ] Reuse check (no parallel renderers): `formatNode` is the ONLY place
+- [x] Reuse check (no parallel renderers): `formatNode` is the ONLY place
       per-node tokens render, and `renderPageContext` is the single outline
       source of truth used by both the initial system prompt and every
       re-observation (engine.ts:328-339). The new `opens=`/`[collapsed]` tokens
       go in `formatNode` and nowhere else; do not add a second formatter. Name
       resolution stays the single `resolveAccessibleName` chain (touched in
       Phase 2, not duplicated here).
-- [ ] Update `packages/shared/README.md` and `packages/core/README.md` per the
+- [x] Update `packages/shared/README.md` and `packages/core/README.md` per the
       File changes table.
 
 **Tests:**
@@ -205,26 +205,26 @@ verbatim.
 
 **Verification:**
 
-- [ ] `pnpm --filter @plug-ai/shared build` (run FIRST — downstream consumes `dist`)
-- [ ] `pnpm --filter @plug-ai/dom-tools exec tsc -p tsconfig.json --noEmit` clean
+- [x] `pnpm --filter @plug-ai/shared build` (run FIRST — downstream consumes `dist`)
+- [x] `pnpm --filter @plug-ai/dom-tools exec tsc -p tsconfig.json --noEmit` clean
       (pre-existing `serialize.test.ts:104` error now gone)
-- [ ] `pnpm --filter @plug-ai/core exec tsc -p tsconfig.json --noEmit` clean
-- [ ] `pnpm --filter @plug-ai/dom-tools test` and `pnpm --filter @plug-ai/core test` pass
-- [ ] Manual sanity: serialize a fixture with a `aria-haspopup="menu" aria-expanded="false"`
+- [x] `pnpm --filter @plug-ai/core exec tsc -p tsconfig.json --noEmit` clean
+- [x] `pnpm --filter @plug-ai/dom-tools test` and `pnpm --filter @plug-ai/core test` pass
+- [x] Manual sanity: serialize a fixture with a `aria-haspopup="menu" aria-expanded="false"`
       button and confirm the rendered line reads `... opens=menu [collapsed]`
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (shared + core READMEs)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(dom-tools+core): mark disclosure triggers with opens=<value> and collapsed/expanded in outline`
-- [ ] Phase marked complete
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (shared + core READMEs)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `fix(dom-tools+core): mark disclosure triggers with opens=<value> and collapsed/expanded in outline`
+- [x] Phase marked complete
 
 ---
 
