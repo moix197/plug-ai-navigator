@@ -249,7 +249,7 @@ with a real `name` instead of `""`.
 
 **Steps:**
 
-- [ ] In `serializeA11yTree`, define an exempt-role set (`menuitem`,
+- [x] In `serializeA11yTree`, define an exempt-role set (`menuitem`,
       `menuitemcheckbox`, `menuitemradio`, `option`, `tab`). The current loop
       (serialize.ts:78-82) updates `sameRoleRun`/`previousRole` BEFORE the
       `continue`, so bookkeeping already advances for skipped nodes — preserve
@@ -261,7 +261,7 @@ with a real `name` instead of `""`.
       to verify by test: a run of exempt items followed by a fresh run of >5
       non-exempt siblings still collapses the non-exempt run correctly (the
       exempt run resets `previousRole`, so the non-exempt count restarts at 0).
-- [ ] In `resolveAccessibleName` (serialize.ts:152-163), insert the new fallbacks
+- [x] In `resolveAccessibleName` (serialize.ts:152-163), insert the new fallbacks
       AFTER the `placeholder` branch and immediately BEFORE the final
       `return visibleText(el)` — i.e. last-but-one in the chain
       (`aria-label` → `aria-labelledby` → `placeholder` → **title → descendant
@@ -273,7 +273,7 @@ with a real `name` instead of `""`.
       a small named helper if it aids readability; do not duplicate
       name-resolution logic — this is the sole accessible-name resolver and the
       only place the chain is defined.
-- [ ] Update `packages/dom-tools/README.md` per the File changes table.
+- [x] Update `packages/dom-tools/README.md` per the File changes table.
 
 **Tests:**
 
@@ -283,24 +283,24 @@ with a real `name` instead of `""`.
 
 **Verification:**
 
-- [ ] No `@plug-ai/shared` rebuild needed: Phase 2 touches no shared types, and
+- [x] No `@plug-ai/shared` rebuild needed: Phase 2 touches no shared types, and
       `serialize.test.ts` imports only from `../serialize.js` (not `@plug-ai/shared`).
       The build-before-consume ordering is a Phase-1-only concern.
-- [ ] `pnpm --filter @plug-ai/dom-tools exec tsc -p tsconfig.json --noEmit` clean
-- [ ] `pnpm --filter @plug-ai/dom-tools test` passes
-- [ ] Manual sanity: serialize a fixture menu with >5 items and confirm none are dropped
+- [x] `pnpm --filter @plug-ai/dom-tools exec tsc -p tsconfig.json --noEmit` clean
+- [x] `pnpm --filter @plug-ai/dom-tools test` passes
+- [x] Manual sanity: serialize a fixture menu with >5 items and confirm none are dropped
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (dom-tools README)
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (dom-tools README)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(dom-tools): exempt menu/option/tab roles from run-collapse and add title/img-alt name fallback`
+- [x] Changes committed: `fix(dom-tools): exempt menu/option/tab roles from run-collapse and add title/img-alt name fallback`
 - [ ] Phase marked complete
 
 ---
