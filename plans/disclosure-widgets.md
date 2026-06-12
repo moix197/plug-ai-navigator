@@ -299,9 +299,9 @@ with a real `name` instead of `""`.
 - [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (dom-tools README)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `fix(dom-tools): exempt menu/option/tab roles from run-collapse and add title/img-alt name fallback`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
