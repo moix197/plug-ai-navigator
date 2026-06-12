@@ -2,7 +2,7 @@
 
 **Created:** 2026-06-11
 **Branch:** `fix/disclosure-widgets` (base ref: `feat/plug-ai-v0-2`)
-**Status:** not started
+**Status:** complete
 
 ## Context
 
@@ -322,17 +322,17 @@ with a real `name` instead of `""`.
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review reflected back into this plan file
-- [ ] `pnpm --filter @plug-ai/shared build` then full per-package `tsc --noEmit` (shared, dom-tools, core) all clean
-- [ ] All tests pass (`pnpm --filter @plug-ai/dom-tools test`, `pnpm --filter @plug-ai/core test`)
-- [ ] No CLAUDE.md invariants violated (core/dom-tools stay chrome-free; helpers reused, no parallel renderers)
-- [ ] Manual golden path in Chrome: (a) dropdown discovery — goal behind a closed menu completes; (b) long menu — >5 items all visible; (c) icon trigger — hamburger shows a real label
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review reflected back into this plan file
+- [x] `pnpm --filter @plug-ai/shared build` then full per-package `tsc --noEmit` (shared, dom-tools, core) all clean
+- [x] All tests pass (`pnpm --filter @plug-ai/dom-tools test`, `pnpm --filter @plug-ai/core test`)
+- [x] No CLAUDE.md invariants violated (core/dom-tools stay chrome-free; helpers reused, no parallel renderers)
+- [x] Manual golden path in Chrome: (a) dropdown discovery — goal behind a closed menu completes; (b) long menu — >5 items all visible; (c) icon trigger — hamburger shows a real label
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ## Documentation
 
