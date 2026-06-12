@@ -768,3 +768,86 @@ describe("buildSystemPrompt outline", () => {
     expect(block.trim()).toBe("");
   });
 });
+
+/**
+ * Negative assertions ("no marker" / "no opens=") must scope here, not to the
+ * whole prompt: the OPERATOR_RULES preamble contains the literal example
+ * `opens=<value> [collapsed]`, so a whole-prompt `not.toContain` would be
+ * unreliable (it can never be absent regardless of the rendered outline).
+ */
+function outlineBlock(prompt: string): string {
+  const open = '<page_context untrusted="true">';
+  const close = "</page_context>";
+  return prompt.slice(prompt.indexOf(open) + open.length, prompt.indexOf(close));
+}
+
+describe("buildSystemPrompt disclosure markers", () => {
+  it("renders opens=<value> and [collapsed] together for a closed popup trigger", async () => {
+    const nodes: AccessibilityNode[] = [
+      {
+        index: 0,
+        role: "button",
+        name: "Menu",
+        selectors: ["#m"],
+        hasPopup: "menu",
+        state: { expanded: false },
+      },
+    ];
+    const prompt = await captureSystemPrompt(nodes);
+
+    expect(prompt).toContain('[0] button "Menu" selector="#m" opens=menu [collapsed]');
+  });
+
+  it("renders [expanded] when an open popup trigger is expanded", async () => {
+    const nodes: AccessibilityNode[] = [
+      {
+        index: 0,
+        role: "button",
+        name: "Menu",
+        selectors: ["#m"],
+        hasPopup: "menu",
+        state: { expanded: true },
+      },
+    ];
+    const block = outlineBlock(await captureSystemPrompt(nodes));
+
+    expect(block).toContain("opens=menu [expanded]");
+    expect(block).not.toContain("[collapsed]");
+  });
+
+  it("renders opens=<value> with no marker when the trigger has no aria-expanded", async () => {
+    const nodes: AccessibilityNode[] = [
+      { index: 0, role: "button", name: "Menu", selectors: ["#m"], hasPopup: "menu" },
+    ];
+    const block = outlineBlock(await captureSystemPrompt(nodes));
+
+    expect(block).toContain("opens=menu");
+    expect(block).not.toContain("[collapsed]");
+    expect(block).not.toContain("[expanded]");
+  });
+
+  it("renders [collapsed] alone for an aria-expanded node with no popup", async () => {
+    const nodes: AccessibilityNode[] = [
+      {
+        index: 0,
+        role: "button",
+        name: "Section",
+        selectors: ["#s"],
+        state: { expanded: false },
+      },
+    ];
+    const block = outlineBlock(await captureSystemPrompt(nodes));
+
+    expect(block).toContain("[collapsed]");
+    expect(block).not.toContain("opens=");
+  });
+
+  it("steers the model to click closed disclosure triggers to surface their items", async () => {
+    const prompt = await captureSystemPrompt([
+      { index: 0, role: "button", name: "Menu", selectors: ["#m"] },
+    ]);
+
+    expect(prompt).toContain("opens=<value> [collapsed]");
+    expect(prompt.toLowerCase()).toContain("click the trigger");
+  });
+});

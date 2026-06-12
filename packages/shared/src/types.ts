@@ -27,6 +27,15 @@ export interface AccessibilityNode {
   selectors: string[];
   /** Current value of a form control (input/textarea/select), when present. */
   value?: string;
+  /**
+   * The element's static `aria-haspopup` capability — that clicking it reveals a
+   * popup (menu/listbox/tree/grid/dialog). The literal `"true"` is normalized to
+   * `"popup"`; enum and unknown values pass through verbatim. Distinct from and
+   * orthogonal to the ephemeral {@link NodeState.expanded}: `hasPopup` is *what
+   * the trigger opens*, `state.expanded` is *whether it is currently open*.
+   * Omitted when the element has no `aria-haspopup` (or it is `"false"`).
+   */
+  hasPopup?: string;
   /** ARIA/native state flags relevant to interaction. Omitted when all false. */
   state?: NodeState;
   /**

@@ -96,11 +96,38 @@ describe("serializeA11yTree", () => {
     expect(byId("#off")?.state?.disabled).toBe(true);
   });
 
+  it("captures aria-haspopup into hasPopup, normalizing 'true' and dropping 'false'/absent", () => {
+    document.body.innerHTML = `
+      <button id="menu" aria-haspopup="menu">Menu</button>
+      <button id="true" aria-haspopup="true">True</button>
+      <button id="listbox" aria-haspopup="listbox">Listbox</button>
+      <button id="evil" aria-haspopup="evil">Evil</button>
+      <button id="plain">Plain</button>
+      <button id="false" aria-haspopup="false">False</button>
+    `;
+    const nodes = serializeA11yTree();
+    const byId = (sel: string) =>
+      nodes.find((n) => n.selectors.includes(sel));
+
+    // Enum values pass through verbatim.
+    expect(byId("#menu")?.hasPopup).toBe("menu");
+    // The literal "true" is normalized to "popup".
+    expect(byId("#true")?.hasPopup).toBe("popup");
+    expect(byId("#listbox")?.hasPopup).toBe("listbox");
+    // Unknown values are NOT whitelist-dropped — sanitization is core's job.
+    expect(byId("#evil")?.hasPopup).toBe("evil");
+    // Absent and the explicit no-popup value both yield undefined.
+    expect(byId("#plain")?.hasPopup).toBeUndefined();
+    expect(byId("#false")?.hasPopup).toBeUndefined();
+  });
+
   it("emits a non-empty selectors chain per node, each matching the element", () => {
     document.body.innerHTML = `
       <button id="go" role="button" aria-label="Go now" data-testid="go-btn">Go</button>
     `;
     const [node] = serializeA11yTree();
+    expect(node).toBeDefined();
+    if (!node) return;
     expect(node.selectors.length).toBeGreaterThanOrEqual(2);
     for (const selector of node.selectors) {
       expect(document.querySelector(selector)).toBe(

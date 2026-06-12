@@ -308,6 +308,27 @@ directly from the outline by index rather than probing elements one at a time.
 When `nodes` is empty the `<page_context>` block is still emitted but holds no
 outline lines.
 
+### Disclosure markers — `opens=<value>` and `[collapsed]`/`[expanded]`
+
+Two independent per-line tokens mark disclosure widgets so the model knows to
+click closed triggers rather than treating the visible page as complete:
+
+- `opens=<value>` is rendered (sanitized) whenever the node carries a
+  `hasPopup` capability — e.g. `opens=menu`, `opens=listbox`, or `opens=popup`
+  for `aria-haspopup="true"`. It signals that clicking the element reveals a
+  popup whose items are not yet in the outline.
+- `[collapsed]`/`[expanded]` is rendered whenever the node carries an
+  `aria-expanded` attribute (`state.expanded` is defined): `false` →
+  `[collapsed]`, `true` → `[expanded]`. This is independent of `opens=`, so a
+  tree/accordion toggle with no popup still shows the marker, and a popup trigger
+  with no `aria-expanded` shows `opens=<value>` with no marker.
+
+A closed dropdown trigger therefore reads e.g.
+`[3] button "Menu" selector="#m" opens=menu [collapsed]`. An operator rule
+instructs the model to click such triggers to surface their hidden items; the
+post-action re-observation then renders the revealed items into a refreshed
+outline.
+
 The fenced outline itself is rendered by `renderPageContext(nodes)` — the single
 source of truth shared by both `buildSystemPrompt` (initial prompt) and the
 post-action tool result (re-observation; see *Re-observation* above). Region

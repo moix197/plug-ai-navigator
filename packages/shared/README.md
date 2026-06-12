@@ -19,6 +19,7 @@ back to a DOM element by trying each entry of `selectors` in order.
 | `name`      | `string`    | Resolved accessible name.                                                                |
 | `selectors` | `string[]`  | Ordered fallback chain of CSS selectors for the same element, best first (see below).    |
 | `value?`    | `string`    | Current value of a form control (input/textarea/select), when present.                   |
+| `hasPopup?` | `string`    | Static `aria-haspopup` capability (`"popup"`/`menu`/`listbox`/`tree`/`grid`/`dialog`); omitted when absent or `"false"`. See below. |
 | `state?`    | `NodeState` | Interaction-relevant ARIA/native state flags (`disabled`/`checked`/`expanded`); omitted when all false. |
 | `landmark?` | `string`    | Short label for the nearest landmark/region ancestor (`"main"`, `"form: Login"`, `"nav: Footer"`, `"heading: Settings"`); omitted when none. See below. |
 
@@ -42,6 +43,19 @@ same-named controls in different landmarks get distinct strings, keeping the
 per-site selector-cache key (`landmark::role::name`) collision-safe. Computed by
 `resolveLandmark` in `@plug-ai/dom-tools` (see that package's README for the
 recognized landmark set).
+
+### `hasPopup` — disclosure capability
+
+`hasPopup` carries the element's static `aria-haspopup` capability: *what a
+trigger opens*, not *whether it is currently open*. It is orthogonal to
+`state.expanded` (the ephemeral open/closed state) and lives at the top level for
+that reason. The serializer normalizes the literal `"true"` to `"popup"` and
+drops the explicit no-popup value `"false"` (and the absent attribute) to
+`undefined`; the `menu`/`listbox`/`tree`/`grid`/`dialog` enum and any unknown
+value pass through verbatim. `core` renders it as `opens=<value>` in the outline
+(sanitized), pairing with the `[collapsed]`/`[expanded]` marker so the model
+knows a closed trigger hides items it must click to reveal. Computed by
+`readPopup` in `@plug-ai/dom-tools`.
 
 ## Other contracts
 

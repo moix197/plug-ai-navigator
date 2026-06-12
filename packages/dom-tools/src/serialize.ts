@@ -106,7 +106,23 @@ function describeNode(
   if (state) node.state = state;
   const landmark = resolveLandmark(el);
   if (landmark !== undefined) node.landmark = landmark;
+  const hasPopup = readPopup(el);
+  if (hasPopup !== undefined) node.hasPopup = hasPopup;
   return node;
+}
+
+/**
+ * The element's `aria-haspopup` capability, or `undefined` when it has none.
+ * Absent and the explicit no-popup value `"false"` both yield `undefined`; the
+ * literal `"true"` is normalized to its ARIA-equivalent `"popup"`; every other
+ * value (the `menu`/`listbox`/`tree`/`grid`/`dialog` enum AND any unknown value)
+ * passes through verbatim. Sanitization is deferred to the prompt renderer, so
+ * this stays a dumb attribute reader.
+ */
+function readPopup(el: Element): string | undefined {
+  const value = el.getAttribute("aria-haspopup");
+  if (value === null || value === "false") return undefined;
+  return value === "true" ? "popup" : value;
 }
 
 /** Whether an element is something the model can meaningfully act on. */
