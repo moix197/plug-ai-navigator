@@ -9,6 +9,20 @@ const MAX_NODES = 400;
 /** Beyond this many consecutive same-role nodes, the rest are collapsed away. */
 const SAME_ROLE_RUN_LIMIT = 5;
 
+/**
+ * Roles exempt from same-role run-collapse: a revealed menu/listbox/tablist can
+ * legitimately hold many items, and dropping all but the first five would hide
+ * real choices from the model. These roles are still counted into the run (so a
+ * following non-exempt run restarts cleanly) — they are merely never skipped.
+ */
+const EXEMPT_RUN_ROLES = new Set([
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "tab",
+]);
+
 /** Tags that are interactive regardless of role. */
 const INTERACTIVE_TAGS = new Set([
   "A",
@@ -81,7 +95,9 @@ export function serializeA11yTree(): AccessibilityNode[] {
     const role = computeRole(el);
     sameRoleRun = role === previousRole ? sameRoleRun + 1 : 0;
     previousRole = role;
-    if (sameRoleRun >= SAME_ROLE_RUN_LIMIT) continue;
+    if (!EXEMPT_RUN_ROLES.has(role) && sameRoleRun >= SAME_ROLE_RUN_LIMIT) {
+      continue;
+    }
 
     nodes.push(describeNode(el, role, nodes.length));
   }
@@ -164,7 +180,13 @@ function hasLayout(): boolean {
 
 /**
  * Accessible name via the fallback chain: `aria-label` → `aria-labelledby`
- * (dereferenced ids) → `placeholder` → visible text.
+ * (dereferenced ids) → `placeholder` → `title` → descendant `<img alt>` →
+ * visible text.
+ *
+ * The `title` and descendant-`<img alt>` fallbacks recover icon-only triggers
+ * (e.g. a hamburger button) that would otherwise serialize with `name=""`.
+ * Branches are ordered so the descendant query runs only for an otherwise
+ * unnamed element — the common named case never pays for it.
  */
 export function resolveAccessibleName(el: Element): string {
   const ariaLabel = el.getAttribute("aria-label");
@@ -176,7 +198,18 @@ export function resolveAccessibleName(el: Element): string {
   const placeholder = el.getAttribute("placeholder");
   if (placeholder) return placeholder.trim();
 
+  const title = el.getAttribute("title");
+  if (title?.trim()) return title.trim();
+
+  const imgAlt = descendantImgAlt(el);
+  if (imgAlt) return imgAlt;
+
   return visibleText(el);
+}
+
+/** Trimmed `alt` of the first descendant `<img alt>`, or empty when none. */
+function descendantImgAlt(el: Element): string {
+  return el.querySelector("img[alt]")?.getAttribute("alt")?.trim() ?? "";
 }
 
 /** Dereference `aria-labelledby` ids and join their text. */

@@ -29,14 +29,25 @@ skipped.
   remain testable.
 
 **Collapsing & cap:** runs of more than 5 consecutive same-role nodes are
-collapsed (only the first 5 kept); output is capped at **400 nodes**.
+collapsed (only the first 5 kept); output is capped at **400 nodes**. The
+menu/listbox/tablist item roles — `menuitem`, `menuitemcheckbox`,
+`menuitemradio`, `option`, `tab` — are **exempt** from run-collapse: a revealed
+menu can legitimately hold many items, so all of them are emitted. Exempt roles
+are still counted into the run, so a following non-exempt run still collapses
+correctly.
 
 ### Accessible name resolution
 
 `resolveAccessibleName(el)` follows this fallback chain:
 
 `aria-label` → `aria-labelledby` (dereferenced ids, joined) → `placeholder` →
-visible text (`innerText`, else `textContent`).
+`title` → descendant `<img alt>` → visible text (`innerText`, else
+`textContent`).
+
+The `title` and descendant-`<img alt>` fallbacks give icon-only triggers (e.g. a
+hamburger button with a `title` or an `<img alt>` but no text/`aria-label`) a
+real `name` instead of `""`. The descendant query runs only when every earlier
+branch is empty, so named elements never pay for it.
 
 > **Known limitation:** `aria-describedby` (supplementary description, distinct
 > from the primary name) and composite-widget roles (e.g. a `combobox` that owns

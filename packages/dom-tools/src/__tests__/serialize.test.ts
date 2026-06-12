@@ -64,6 +64,45 @@ describe("serializeA11yTree", () => {
     expect(nodes).toHaveLength(5);
   });
 
+  it("exempts menuitem runs from run-collapse (all 7 serialized)", () => {
+    document.body.innerHTML = `
+      <div role="menu">
+        ${Array.from(
+          { length: 7 },
+          (_, i) => `<div role="menuitem" id="m${i}">Item ${i}</div>`,
+        ).join("")}
+      </div>`;
+    const nodes = serializeA11yTree();
+    const menuitems = nodes.filter((n) => n.role === "menuitem");
+    expect(menuitems).toHaveLength(7);
+  });
+
+  it("still collapses a run of 7 non-exempt same-role siblings at 5", () => {
+    document.body.innerHTML = Array.from(
+      { length: 7 },
+      (_, i) => `<button id="b${i}">Btn ${i}</button>`,
+    ).join("");
+    const nodes = serializeA11yTree();
+    expect(nodes).toHaveLength(5);
+  });
+
+  it("emits all exempt items then collapses a following non-exempt run", () => {
+    const menuitems = Array.from(
+      { length: 7 },
+      (_, i) => `<div role="menuitem" id="m${i}">Item ${i}</div>`,
+    ).join("");
+    const buttons = Array.from(
+      { length: 7 },
+      (_, i) => `<button id="b${i}">Btn ${i}</button>`,
+    ).join("");
+    document.body.innerHTML = menuitems + buttons;
+    const nodes = serializeA11yTree();
+    // All 7 menuitems survive (exempt); the following button run collapses to 5
+    // (the exempt run reset previousRole, so the non-exempt count restarts at 0).
+    expect(nodes.filter((n) => n.role === "menuitem")).toHaveLength(7);
+    expect(nodes.filter((n) => n.role === "button")).toHaveLength(5);
+  });
+
   it("caps output at 400 nodes", () => {
     const buttons = Array.from(
       { length: 500 },
@@ -240,6 +279,36 @@ describe("resolveAccessibleName", () => {
     expect(resolveAccessibleName(document.getElementById("t")!)).toBe(
       "Click me",
     );
+  });
+
+  it("falls back to title for an icon-only trigger", () => {
+    document.body.innerHTML = `<button id="x" title="Open menu"></button>`;
+    expect(resolveAccessibleName(document.getElementById("x")!)).toBe(
+      "Open menu",
+    );
+  });
+
+  it("falls back to a descendant <img alt> when nothing else names it", () => {
+    document.body.innerHTML = `<button id="x"><img alt="Menu" /></button>`;
+    expect(resolveAccessibleName(document.getElementById("x")!)).toBe("Menu");
+  });
+
+  it("prefers title over the descendant img-alt fallback", () => {
+    document.body.innerHTML = `
+      <button id="x" title="Open menu"><img alt="Menu" /></button>`;
+    expect(resolveAccessibleName(document.getElementById("x")!)).toBe(
+      "Open menu",
+    );
+  });
+
+  it("never reaches the title/img-alt fallback for a named element", () => {
+    // aria-label and placeholder both outrank title/img-alt, so a named
+    // element is unaffected by the new fallbacks.
+    document.body.innerHTML = `
+      <button id="al" aria-label="Real" title="Title"><img alt="Alt" /></button>
+      <input id="ph" placeholder="Email" title="Title" />`;
+    expect(resolveAccessibleName(document.getElementById("al")!)).toBe("Real");
+    expect(resolveAccessibleName(document.getElementById("ph")!)).toBe("Email");
   });
 });
 
